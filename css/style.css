@@ -651,7 +651,170 @@ body {
 }
 
 /* ==========================================================================
-   7. RESPONSIVIDADE BASE (TABLETS E CELULARES)
+   7. TELA 3 — BLOCO DE ANOTAÇÕES EM CARDS
+   ========================================================================== */
+
+/* Card superior de entrada */
+.notes-add-card {
+    margin-bottom: 24px;
+}
+
+.notes-add-title {
+    font-size: 1.1rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--text-main);
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--border-color);
+}
+
+.notes-add-row {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+}
+
+.notes-textarea {
+    flex: 1;
+    padding: 11px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-btn);
+    font-size: 0.95rem;
+    color: var(--text-main);
+    background-color: #FFFFFF;
+    resize: vertical;
+    min-height: 72px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    line-height: 1.5;
+}
+
+.notes-textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(53, 114, 176, 0.18);
+}
+
+.notes-add-btn {
+    white-space: nowrap;
+    align-self: flex-end;
+}
+
+/* Grade responsiva de cards individuais */
+.notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 18px;
+}
+
+/* Card individual de anotação */
+.note-card {
+    background-color: var(--bg-card);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    padding: 18px 18px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 130px;
+    transition: box-shadow 0.2s;
+    position: relative;
+}
+
+.note-card:hover {
+    box-shadow: 0 8px 24px rgba(31, 41, 55, 0.13);
+}
+
+/* Estado revisado/concluído: fundo levemente azulado */
+.note-card.done {
+    background-color: #EFF6FF;
+    border: 1px solid #BDD4E7;
+}
+
+/* Texto da anotação */
+.note-text {
+    flex: 1;
+    font-size: 0.95rem;
+    color: var(--text-main);
+    line-height: 1.55;
+    word-break: break-word;
+    white-space: pre-wrap;
+}
+
+.note-card.done .note-text {
+    color: var(--text-muted);
+    text-decoration: line-through;
+    text-decoration-color: #94A3B8;
+}
+
+/* Rodapé do card: checkbox (esquerda) + lixeira (direita) */
+.note-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color);
+}
+
+/* Label do checkbox de revisado */
+.note-check-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+}
+
+.note-check-label input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.note-card.done .note-check-label {
+    color: var(--primary);
+    font-weight: 600;
+}
+
+/* Botão de excluir (lixeira vermelha) */
+.note-delete {
+    background: none;
+    border: none;
+    color: var(--danger);
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.6;
+    transition: color 0.2s, background-color 0.2s, opacity 0.2s;
+}
+
+.note-card:hover .note-delete {
+    opacity: 1;
+}
+
+.note-delete:hover {
+    color: var(--danger-hover);
+    background-color: #FEE2E2;
+}
+
+/* Mensagem de grade vazia */
+.notes-empty {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    padding: 32px 0;
+}
+
+/* ==========================================================================
+   8. RESPONSIVIDADE BASE (TABLETS E CELULARES)
    ========================================================================== */
 @media (max-width: 768px) {
     .app-header {

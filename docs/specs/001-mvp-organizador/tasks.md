@@ -15,8 +15,8 @@
 - [ ] **Validação 2:** Testar o cronômetro e as tarefas no navegador, recarregando com `F5` para confirmar que continuam salvos.
 
 ## Etapa 4: Tela 3 — Bloco de Anotações em Cards
-- [ ] **Tarefa 4.1:** Adicionar o HTML e CSS da `#view-anotacoes` seguindo a mesma paleta azul/branca (card superior para nova anotação e grade inferior para os cards individuais).
-- [ ] **Tarefa 4.2:** Implementar no `js/app.js` o `NotesModule` (criar card de anotação, marcar/desmarcar checkbox, excluir na lixeira vermelha e salvar no `localStorage`) e ativar a troca entre as abas **Tarefas** e **Anotações** no menu inferior.
+- [x] **Tarefa 4.1:** Adicionar o HTML e CSS da `#view-anotacoes` seguindo a mesma paleta azul/branca (card superior para nova anotação e grade inferior para os cards individuais).
+- [x] **Tarefa 4.2:** Implementar no `js/app.js` o `NotesModule` (criar card de anotação, marcar/desmarcar checkbox, excluir na lixeira vermelha e salvar no `localStorage`) e ativar a troca entre as abas **Tarefas** e **Anotações** no menu inferior.
 - [ ] **Validação 3:** Criar anotações, alternar entre as abas pelo menu inferior e recarregar com `F5`.
 
 ## Etapa 5: Acabamento, Responsividade e Entrega Final

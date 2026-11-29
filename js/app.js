@@ -380,6 +380,8 @@ const NavigationModule = (() => {
             if (typeof TasksModule !== 'undefined') TasksModule.render();
         } else if (viewName === 'anotacoes') {
             viewAnotacoes.classList.remove('hidden');
+            // Renderiza as anotações do usuário atual ao exibir a tela
+            if (typeof NotesModule !== 'undefined') NotesModule.render();
         }
 
         _setActiveTab(viewName);
@@ -687,7 +689,176 @@ const TasksModule = (() => {
 
 
 /* ==========================================================================
-   6. INICIALIZAÇÃO DA APLICAÇÃO
+   6. NOTESMODULE
+   Renderiza, adiciona, alterna checkbox de revisão e exclui cards de
+   anotações, vinculando cada operação ao localStorage via StorageModule.
+   ========================================================================== */
+const NotesModule = (() => {
+
+    const elNoteInput  = document.getElementById('note-input');
+    const btnAddNote   = document.getElementById('btn-add-note');
+    const elNotesGrid  = document.getElementById('notes-grid');
+    const elNotesEmpty = document.getElementById('notes-empty');
+
+    /** Retorna o id do usuário da sessão ativa. */
+    function _getUserId() {
+        const sessao = StorageModule.getSessao();
+        return sessao ? sessao.id : null;
+    }
+
+    /** Lê a lista de anotações do usuário atual do localStorage. */
+    function _getAnotacoes() {
+        const id = _getUserId();
+        if (!id) return [];
+        const dados = StorageModule.getDadosUsuario(id);
+        return dados.anotacoes || [];
+    }
+
+    /** Persiste o array de anotações do usuário atual. */
+    function _saveAnotacoes(anotacoes) {
+        const id = _getUserId();
+        if (!id) return;
+        const dados = StorageModule.getDadosUsuario(id);
+        dados.anotacoes = anotacoes;
+        StorageModule.saveDadosUsuario(id, dados);
+    }
+
+    /**
+     * Cria o elemento .note-card para uma anotação.
+     * @param {{ id: number, texto: string, concluida: boolean }} anotacao
+     */
+    function _criarCardDOM(anotacao) {
+        const card = document.createElement('article');
+        card.className = `note-card${anotacao.concluida ? ' done' : ''}`;
+        card.dataset.id = anotacao.id;
+
+        // Texto da anotação
+        const texto = document.createElement('p');
+        texto.className = 'note-text';
+        texto.textContent = anotacao.texto;
+
+        // Rodapé: checkbox (esquerda) + lixeira (direita)
+        const footer = document.createElement('div');
+        footer.className = 'note-footer';
+
+        // Label + checkbox de revisão
+        const checkLabel = document.createElement('label');
+        checkLabel.className = 'note-check-label';
+
+        const checkbox = document.createElement('input');
+        checkbox.type    = 'checkbox';
+        checkbox.checked = anotacao.concluida;
+        checkbox.setAttribute('aria-label', 'Marcar como revisada');
+
+        const checkSpan = document.createElement('span');
+        checkSpan.textContent = anotacao.concluida ? 'Revisada' : 'Marcar revisada';
+
+        checkLabel.appendChild(checkbox);
+        checkLabel.appendChild(checkSpan);
+
+        // Botão de excluir (lixeira vermelha)
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'note-delete';
+        delBtn.setAttribute('aria-label', 'Excluir anotação');
+        delBtn.innerHTML = `
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                <path d="M10 11v6"></path>
+                <path d="M14 11v6"></path>
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+            </svg>`;
+
+        footer.appendChild(checkLabel);
+        footer.appendChild(delBtn);
+
+        card.appendChild(texto);
+        card.appendChild(footer);
+
+        // Alterna estado de revisão ao mudar o checkbox
+        checkbox.addEventListener('change', () => {
+            _toggleAnotacao(anotacao.id);
+        });
+
+        // Exclui ao clicar na lixeira
+        delBtn.addEventListener('click', () => {
+            _excluirAnotacao(anotacao.id);
+        });
+
+        return card;
+    }
+
+    /** Renderiza toda a grade de anotações do zero. */
+    function _render() {
+        const anotacoes = _getAnotacoes();
+        elNotesGrid.innerHTML = '';
+
+        if (anotacoes.length === 0) {
+            elNotesEmpty.classList.remove('hidden');
+            return;
+        }
+
+        elNotesEmpty.classList.add('hidden');
+        // Exibe as mais recentes primeiro
+        [...anotacoes].reverse().forEach((a) => {
+            elNotesGrid.appendChild(_criarCardDOM(a));
+        });
+    }
+
+    /** Adiciona uma nova anotação. */
+    function _adicionarAnotacao() {
+        const texto = elNoteInput.value.trim();
+        if (!texto) return;
+
+        const anotacoes = _getAnotacoes();
+        anotacoes.push({ id: Date.now(), texto: texto, concluida: false });
+        _saveAnotacoes(anotacoes);
+
+        elNoteInput.value = '';
+        elNoteInput.focus();
+        _render();
+    }
+
+    /** Alterna o estado de revisão de uma anotação pelo id. */
+    function _toggleAnotacao(id) {
+        const anotacoes = _getAnotacoes();
+        const idx = anotacoes.findIndex((a) => a.id === id);
+        if (idx === -1) return;
+        anotacoes[idx].concluida = !anotacoes[idx].concluida;
+        _saveAnotacoes(anotacoes);
+        _render();
+    }
+
+    /** Remove uma anotação pelo id. */
+    function _excluirAnotacao(id) {
+        const anotacoes = _getAnotacoes().filter((a) => a.id !== id);
+        _saveAnotacoes(anotacoes);
+        _render();
+    }
+
+    function init() {
+        btnAddNote.addEventListener('click', _adicionarAnotacao);
+
+        // Adicionar com Ctrl+Enter no textarea
+        elNoteInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && e.ctrlKey) _adicionarAnotacao();
+        });
+    }
+
+    /** Recarrega a grade (chamado pelo NavigationModule ao exibir a Tela 3). */
+    function render() {
+        _render();
+    }
+
+    return { init, render };
+})();
+
+
+/* ==========================================================================
+   7. INICIALIZAÇÃO DA APLICAÇÃO
    Verifica sessão ativa no localStorage e decide qual tela exibir.
    ========================================================================== */
 (function initApp() {
@@ -696,6 +867,7 @@ const TasksModule = (() => {
     AuthModule.init();
     PomodoroModule.init();
     TasksModule.init();
+    NotesModule.init();
 
     // Verifica se há uma sessão ativa salva
     const sessao = StorageModule.getSessao();

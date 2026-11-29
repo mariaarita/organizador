@@ -202,8 +202,31 @@
             </div>
         </section>
 
-        <!-- Tela 3: Bloco de Anotações em Cards (será preenchida na Tarefa 4.1) -->
+        <!-- Tela 3: Bloco de Anotações em Cards -->
         <section id="view-anotacoes" class="view-section hidden">
+
+            <!-- Card superior: adicionar nova anotação -->
+            <div class="card notes-add-card">
+                <h2 class="notes-add-title">ANOTAÇÕES</h2>
+                <div class="notes-add-row">
+                    <textarea id="note-input" class="notes-textarea"
+                              placeholder="Digitar anotação..."
+                              rows="3" maxlength="1000"
+                              aria-label="Nova anotação"></textarea>
+                    <button type="button" id="btn-add-note" class="btn btn-primary notes-add-btn">
+                        ADICIONAR NOVA ANOTAÇÃO
+                    </button>
+                </div>
+            </div>
+
+            <!-- Grade de cards individuais de anotações -->
+            <div id="notes-grid" class="notes-grid" aria-label="Anotações salvas"></div>
+
+            <!-- Estado vazio -->
+            <p id="notes-empty" class="notes-empty hidden">
+                Nenhuma anotação ainda. Escreva algo acima!
+            </p>
+
         </section>
 
     </main>
