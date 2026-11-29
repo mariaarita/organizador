@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Organizador de Estudos</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+    <!-- Cabeçalho exibido após o login (Telas 2 e 3) -->
+    <header id="app-header" class="app-header hidden">
+        <div class="header-spacer"></div>
+        <h1 class="app-title">ORGANIZADOR DE ESTUDOS</h1>
+        <div class="header-user">
+            <span id="header-username">Olá, Estudante</span>
+            <button type="button" id="btn-logout" class="btn-logout">Sair</button>
+        </div>
+    </header>
+
+    <!-- Área principal que alterna entre as 3 telas (Single-Page) -->
+    <main id="app-main" class="app-main">
+
+        <!-- Tela 1: Autenticação Local (Login, Cadastro e Redefinição de Senha) -->
+        <section id="view-auth" class="view-section">
+            <h1 class="auth-main-title">ORGANIZADOR DE ESTUDOS</h1>
+
+            <div class="auth-container">
+                <!-- Coluna Esquerda: Ilustração e Boas-vindas -->
+                <div class="auth-welcome">
+                    <svg class="auth-illustration" viewBox="0 0 260 200" fill="none" xmlns="http://www.w3.org/2000/svg"
+                        aria-hidden="true">
+                        <circle cx="130" cy="100" r="84" fill="#E8F1F8" />
+                        <!-- Livro aberto -->
+                        <path d="M56 132C56 125.373 61.3726 120 68 120H126V162H68C61.3726 162 56 156.627 56 150V132Z"
+                            fill="#FFFFFF" stroke="#3572B0" stroke-width="3" />
+                        <path
+                            d="M204 132C204 125.373 198.627 120 192 120H134V162H192C198.627 162 204 156.627 204 150V132Z"
+                            fill="#FFFFFF" stroke="#3572B0" stroke-width="3" />
+                        <line x1="74" y1="133" x2="112" y2="133" stroke="#94A3B8" stroke-width="3"
+                            stroke-linecap="round" />
+                        <line x1="74" y1="145" x2="104" y2="145" stroke="#94A3B8" stroke-width="3"
+                            stroke-linecap="round" />
+                        <line x1="148" y1="133" x2="186" y2="133" stroke="#94A3B8" stroke-width="3"
+                            stroke-linecap="round" />
+                        <line x1="148" y1="145" x2="178" y2="145" stroke="#94A3B8" stroke-width="3"
+                            stroke-linecap="round" />
+                        <!-- Capelo (chapéu de formatura) -->
+                        <polygon points="130,38 192,64 130,90 68,64" fill="#3572B0" />
+                        <path d="M92 75V96C92 104 109 110 130 110C151 110 168 104 168 96V75" fill="#28598A" />
+                        <line x1="186" y1="67" x2="186" y2="96" stroke="#F3C18F" stroke-width="4"
+                            stroke-linecap="round" />
+                        <circle cx="186" cy="99" r="5" fill="#F3C18F" />
+                    </svg>
+
+                    <p class="auth-welcome-text">
+                        <strong>Olá, Estudante!</strong><br>
+                        Bem-vindo ao seu Organizador de Estudos.<br>
+                        Mantenha o foco, alcance seus objetivos!
+                    </p>
+                </div>
+
+                <!-- Coluna Direita: Card de Autenticação -->
+                <div class="card auth-card">
+                    <div id="auth-feedback" class="feedback-msg hidden" role="alert"></div>
+
+                    <!-- Formulário 1: Login -->
+                    <form id="form-login" novalidate>
+                        <h2 class="auth-card-title">Entrar na Conta</h2>
+
+                        <div class="form-group">
+                            <label for="login-identificador" class="form-label">Usuário ou E-mail</label>
+                            <input type="text" id="login-identificador" class="form-input"
+                                placeholder="Digite seu usuário ou e-mail" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="login-senha" class="form-label">Senha</label>
+                            <div class="password-wrapper">
+                                <input type="password" id="login-senha" class="form-input"
+                                    placeholder="Digite sua senha" required>
+                                <button type="button" class="btn-toggle-pass"
+                                    data-target="login-senha">Visualizar</button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-full">ACESSAR MINHA CONTA</button>
+
+                        <div class="auth-links">
+                            <button type="button" id="link-forgot-password" class="link-btn">Esqueceu a senha?</button>
+                            <button type="button" id="link-show-register" class="link-btn link-btn-bold">Criar Nova
+                                Conta</button>
+                        </div>
+                    </form>
+
+                    <!-- Formulário 2: Criar Nova Conta -->
+                    <form id="form-register" class="hidden" novalidate>
+                        <h2 class="auth-card-title">Criar Nova Conta</h2>
+
+                        <div class="form-group">
+                            <label for="reg-usuario" class="form-label">Nome de usuário *</label>
+                            <input type="text" id="reg-usuario" class="form-input" placeholder="Ex.: mariaarita"
+                                required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="reg-email" class="form-label">E-mail <span
+                                    class="label-optional">(opcional)</span></label>
+                            <input type="email" id="reg-email" class="form-input"
+                                placeholder="Ex.: estudante@escola.com">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="reg-senha" class="form-label">Senha *</label>
+                            <div class="password-wrapper">
+                                <input type="password" id="reg-senha" class="form-input" placeholder="Crie uma senha"
+                                    required>
+                                <button type="button" class="btn-toggle-pass"
+                                    data-target="reg-senha">Visualizar</button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-full">CADASTRAR E ENTRAR</button>
+
+                        <div class="auth-links auth-links-center">
+                            <button type="button" id="link-back-login-from-reg" class="link-btn">Já tenho conta. Voltar
+                                ao Login</button>
+                        </div>
+                    </form>
+
+                    <!-- Formulário 3: Esqueceu a senha? (Redefinição Direta) -->
+                    <form id="form-reset" class="hidden" novalidate>
+                        <h2 class="auth-card-title">Redefinir Senha</h2>
+
+                        <div class="form-group">
+                            <label for="reset-identificador" class="form-label">Usuário ou E-mail cadastrado *</label>
+                            <input type="text" id="reset-identificador" class="form-input"
+                                placeholder="Informe seu usuário ou e-mail" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="reset-nova-senha" class="form-label">Nova senha *</label>
+                            <div class="password-wrapper">
+                                <input type="password" id="reset-nova-senha" class="form-input"
+                                    placeholder="Digite a nova senha" required>
+                                <button type="button" class="btn-toggle-pass"
+                                    data-target="reset-nova-senha">Visualizar</button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-full">SALVAR NOVA SENHA</button>
+
+                        <div class="auth-links auth-links-center">
+                            <button type="button" id="link-back-login-from-reset" class="link-btn">Voltar ao
+                                Login</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tela 2: Pomodoro e Lista de Tarefas -->
+        <section id="view-tarefas" class="view-section hidden">
+            <div class="tarefas-grid">
+
+                <!-- Card Esquerdo: Cronômetro Pomodoro -->
+                <article class="card card-pomodoro" aria-label="Cronômetro Pomodoro">
+                    <div class="pomodoro-header">
+                        <h2 class="pomodoro-title">POMODORO</h2>
+                    </div>
+                    <div class="pomodoro-body">
+                        <div class="pomodoro-display" id="pomodoro-display" aria-live="polite" aria-label="Tempo restante">25:00</div>
+                        <div class="pomodoro-controls">
+                            <button type="button" id="btn-pomodoro-start"  class="btn btn-primary pomodoro-btn">INICIAR</button>
+                            <button type="button" id="btn-pomodoro-pause"  class="btn btn-secondary pomodoro-btn" disabled>PAUSAR</button>
+                            <button type="button" id="btn-pomodoro-reset"  class="btn btn-secondary pomodoro-btn">REINICIAR</button>
+                        </div>
+                        <p id="pomodoro-alert" class="pomodoro-alert hidden" role="status">🎉 Ciclo concluído! Hora de descansar.</p>
+                    </div>
+                </article>
+
+                <!-- Card Direito: Lista de Tarefas -->
+                <article class="card card-tasks" aria-label="Lista de Tarefas">
+                    <h2 class="tasks-title">LISTA DE TAREFAS</h2>
+
+                    <!-- Campo para adicionar nova tarefa -->
+                    <div class="tasks-add-row">
+                        <input type="text" id="task-input" class="form-input tasks-input"
+                               placeholder="Adicionar nova tarefa..." maxlength="200" aria-label="Nova tarefa">
+                        <button type="button" id="btn-add-task" class="btn btn-primary tasks-add-btn">+ ADICIONAR</button>
+                    </div>
+
+                    <!-- Lista dinâmica de tarefas -->
+                    <ul id="task-list" class="task-list" aria-label="Tarefas salvas"></ul>
+
+                    <!-- Estado vazio -->
+                    <p id="task-empty" class="task-empty hidden">Nenhuma tarefa ainda. Adicione a primeira acima!</p>
+                </article>
+
+            </div>
+        </section>
+
+        <!-- Tela 3: Bloco de Anotações em Cards (será preenchida na Tarefa 4.1) -->
+        <section id="view-anotacoes" class="view-section hidden">
+        </section>
+
+    </main>
+
+    <!-- Menu inferior padronizado exibido após o login (Telas 2 e 3) -->
+    <nav id="app-bottom-nav" class="bottom-nav hidden" aria-label="Navegação principal">
+        <div class="bottom-nav-tabs">
+            <button type="button" class="nav-tab active" data-view="tarefas">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+                    <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+                    <path d="m9 14 2 2 4-4"></path>
+                </svg>
+                <span>Tarefas</span>
+            </button>
+
+            <button type="button" class="nav-tab" data-view="anotacoes">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="8" y1="13" x2="16" y2="13"></line>
+                    <line x1="8" y1="17" x2="16" y2="17"></line>
+                </svg>
+                <span>Anotações</span>
+            </button>
+        </div>
+
+        <span class="storage-notice">Dados salvos localmente via localStorage</span>
+    </nav>
+
+    <script src="js/app.js"></script>
+</body>
+
+</html>
