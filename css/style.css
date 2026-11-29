@@ -814,13 +814,24 @@ body {
 }
 
 /* ==========================================================================
-   8. RESPONSIVIDADE BASE (TABLETS E CELULARES)
+   8. RESPONSIVIDADE — TABLET (≤ 768 px) E CELULAR (≤ 480 px)
    ========================================================================== */
+
+/* ── Tablet e abaixo ─────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
+
+    /* Área principal: padding lateral reduzido */
+    .app-main {
+        padding: 12px 16px 110px;
+        justify-content: flex-start;
+    }
+
+    /* ---- Cabeçalho ---- */
     .app-header {
         grid-template-columns: 1fr;
-        gap: 10px;
-        padding: 16px 16px 8px;
+        gap: 6px;
+        padding: 14px 16px 8px;
+        text-align: center;
     }
 
     .header-spacer {
@@ -828,18 +839,20 @@ body {
     }
 
     .app-title {
-        font-size: 1.4rem;
+        font-size: 1.3rem;
     }
 
     .header-user {
         justify-content: center;
+        font-size: 0.85rem;
     }
 
+    /* ---- Menu inferior ---- */
     .bottom-nav {
         grid-template-columns: 1fr;
         justify-items: center;
         gap: 4px;
-        padding: 8px 12px;
+        padding: 8px 12px 10px;
     }
 
     .bottom-nav-tabs {
@@ -850,36 +863,160 @@ body {
     .storage-notice {
         grid-column: 1;
         justify-self: center;
-        font-size: 0.72rem;
+        font-size: 0.7rem;
     }
 
-    /* Tela 2 — Pomodoro e Tarefas empilhados em 1 coluna */
+    /* ---- Tela 1 — Autenticação ---- */
+    .auth-main-title {
+        font-size: 1.4rem;
+        margin-bottom: 20px;
+    }
+
+    /* Oculta coluna de ilustração, mostra só o card */
+    .auth-container {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .auth-welcome {
+        display: none;
+    }
+
+    .auth-card {
+        padding: 24px 20px;
+    }
+
+    /* ---- Tela 2 — Pomodoro + Tarefas empilhados ---- */
     .tarefas-grid {
         grid-template-columns: 1fr;
+        gap: 16px;
     }
 
     .pomodoro-display {
         font-size: 3rem;
         letter-spacing: 2px;
         min-width: 0;
-        padding: 16px 24px;
+        padding: 14px 20px;
     }
 
+    .pomodoro-controls {
+        gap: 8px;
+    }
+
+    .pomodoro-btn {
+        font-size: 0.8rem;
+        padding: 9px 6px;
+    }
+
+    /* Campo + botão de tarefas empilhados */
     .tasks-add-row {
         flex-direction: column;
         align-items: stretch;
+        gap: 8px;
     }
 
     .tasks-add-btn {
         width: 100%;
     }
 
-    /* Tela 1 — Auth empilhada em 1 coluna */
-    .auth-container {
+    .task-list {
+        max-height: 320px;
+    }
+
+    /* ---- Tela 3 — Anotações ---- */
+    /* Textarea + botão empilhados */
+    .notes-add-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .notes-add-btn {
+        width: 100%;
+        align-self: auto;
+    }
+
+    /* Grade de anotações: 1 coluna em telas estreitas */
+    .notes-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ── Celular pequeno (≤ 480 px) ──────────────────────────────────────────── */
+@media (max-width: 480px) {
+
+    .app-main {
+        padding: 10px 12px 110px;
+    }
+
+    .app-title {
+        font-size: 1.1rem;
+        letter-spacing: 0;
+    }
+
+    /* Cabeçalho mais compacto */
+    .header-user {
+        flex-direction: column;
+        gap: 6px;
+        font-size: 0.82rem;
+    }
+
+    /* Auth */
+    .auth-main-title {
+        font-size: 1.2rem;
+    }
+
+    .auth-card {
+        padding: 20px 16px;
+    }
+
+    .auth-card-title {
+        font-size: 1.1rem;
+    }
+
+    /* Pomodoro: botões em coluna se muito estreito */
+    .pomodoro-display {
+        font-size: 2.5rem;
+        padding: 12px 16px;
+    }
+
+    .pomodoro-controls {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .pomodoro-btn {
+        width: 100%;
+        font-size: 0.88rem;
+        padding: 10px;
+    }
+
+    /* Itens de tarefa mais compactos */
+    .task-item {
+        padding: 10px 10px;
+        gap: 10px;
+    }
+
+    .task-text {
+        font-size: 0.9rem;
+    }
+
+    /* Grade de anotações sempre 1 coluna */
+    .notes-grid {
         grid-template-columns: 1fr;
     }
 
-    .auth-welcome {
-        display: none;
+    .note-card {
+        padding: 14px 14px 12px;
+    }
+
+    /* Menu inferior: abas um pouco menores */
+    .nav-tab {
+        font-size: 0.78rem;
+        padding: 4px 8px;
+    }
+
+    .bottom-nav-tabs {
+        gap: 28px;
     }
 }

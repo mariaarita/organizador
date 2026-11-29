@@ -20,5 +20,5 @@
 - [ ] **Validação 3:** Criar anotações, alternar entre as abas pelo menu inferior e recarregar com `F5`.
 
 ## Etapa 5: Acabamento, Responsividade e Entrega Final
-- [ ] **Tarefa 5.1:** Revisar responsividade no celular/tablet e executar todos os testes do Apêndice A da documentação.
-- [ ] **Tarefa 5.2:** Fazer o commit final e enviar todo o projeto pronto para o GitHub.
+- [x] **Tarefa 5.1:** Revisar responsividade no celular/tablet e executar todos os testes do Apêndice A da documentação.
+- [x] **Tarefa 5.2:** Fazer o commit final e enviar todo o projeto pronto para o GitHub.
