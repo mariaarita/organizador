@@ -233,33 +233,6 @@ body {
     z-index: 100;
 }
 
-.bottom-nav-backup {
-    grid-column: 1;
-    justify-self: start;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.btn-backup {
-    background-color: var(--bg-card);
-    color: var(--text-muted);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 5px 10px;
-    font-size: 0.76rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: color 0.2s, border-color 0.2s, background-color 0.2s;
-    white-space: nowrap;
-}
-
-.btn-backup:hover {
-    color: var(--primary);
-    border-color: var(--primary);
-    background-color: #F0F7FF;
-}
-
 .bottom-nav-tabs {
     grid-column: 2;
     display: flex;
@@ -1024,7 +997,7 @@ body {
 
     /* Área principal: padding lateral reduzido */
     .app-main {
-        padding: 12px 16px 145px;
+        padding: 12px 16px 110px;
         justify-content: flex-start;
     }
 
@@ -1062,13 +1035,6 @@ body {
         gap: 36px;
     }
 
-    .bottom-nav-backup {
-        grid-column: 1;
-        justify-self: center;
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-
     .storage-notice {
         grid-column: 1;
         justify-self: center;
@@ -1076,7 +1042,7 @@ body {
     }
 
     .app-toast {
-        bottom: 128px;
+        bottom: 96px;
     }
 
     /* ---- Tela 1 — Autenticação ---- */
@@ -1159,7 +1125,7 @@ body {
 @media (max-width: 480px) {
 
     .app-main {
-        padding: 10px 12px 150px;
+        padding: 10px 12px 115px;
     }
 
     .app-title {

@@ -251,12 +251,6 @@
 
     <!-- Menu inferior padronizado exibido após o login (Telas 2 e 3) -->
     <nav id="app-bottom-nav" class="bottom-nav hidden" aria-label="Navegação principal">
-        <div class="bottom-nav-backup">
-            <button type="button" id="btn-export-data" class="btn-backup" title="Baixar backup em JSON">Exportar Dados</button>
-            <button type="button" id="btn-import-data" class="btn-backup" title="Restaurar backup de um arquivo JSON">Importar Dados</button>
-            <input type="file" id="input-import-backup" accept=".json,application/json" class="hidden">
-        </div>
-
         <div class="bottom-nav-tabs">
             <button type="button" class="nav-tab active" data-view="tarefas">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -280,13 +274,13 @@
             </button>
         </div>
 
-        <span class="storage-notice">Dados salvos localmente via localStorage</span>
+        <span class="storage-notice">Dados sincronizados na nuvem</span>
     </nav>
 
-    <!-- Notificação discreta para feedback de ações (backup / histórico) -->
+    <!-- Notificação discreta para feedback de ações -->
     <div id="app-toast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
-    <script src="js/app.js"></script>
+    <script type="module" src="js/app.js"></script>
 </body>
 
 </html>

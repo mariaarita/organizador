@@ -1,10 +1,10 @@
-# Plano Técnico — Organizador de Estudos e Tarefas Escolar (v1.1)
+# Plano Técnico — Organizador de Estudos e Tarefas Escolar (v2.0 — Firebase Firestore)
 
 ## 1. Arquitetura e Organização dos Arquivos
-A aplicação seguirá a estrutura Single-Page Client-Side definida na Constituição:
-* `index.html`: Estrutura semântica dividida em três visões principais alternadas via JavaScript (`#view-auth`, `#view-tarefas` e `#view-anotacoes`), além do cabeçalho superior (`#app-header`), da barra de navegação inferior (`#app-bottom-nav`) e do aviso flutuante discreto (`#app-toast`).
-* `css/style.css`: Estilização global, variáveis de cores (`:root`), sistema de grid/flexbox para os cards, bloco de primeiro acesso, card de histórico de estudos, botões discretos de backup, estados visuais e media queries para responsividade em celulares e tablets.
-* `js/app.js`: Lógica modularizada em responsabilidades independentes, sem dependências externas (usando ícones SVG nativos).
+A aplicação mantém a estrutura Single-Page carregada diretamente a partir de `index.html`, evoluindo a camada de persistência para **Firebase Firestore** via **ES Modules CDN** (`https://www.gstatic.com/firebasejs/`):
+* `index.html`: Estrutura semântica dividida em três visões principais alternadas via JavaScript (`#view-auth`, `#view-tarefas` e `#view-anotacoes`), cabeçalho superior (`#app-header`), barra de navegação inferior (`#app-bottom-nav`), toast discreto (`#app-toast`) e carregamento de `js/app.js` com `type="module"`.
+* `css/style.css`: Estilização global, variáveis de cores (`:root`), sistema de grid/flexbox para os cards, bloco de primeiro acesso, card de histórico de estudos, estados visuais e media queries para responsividade em celulares e tablets.
+* `js/app.js`: Módulo ES6+ contendo a inicialização do Firebase App/Firestore e módulos independentes de aplicação (`StorageModule`, `AuthModule`, `NavigationModule`, `PomodoroModule`, `TasksModule`, `HistoryModule`, `NotesModule`).
 
 ---
 
@@ -20,30 +20,22 @@ A aplicação seguirá a estrutura Single-Page Client-Side definida na Constitui
   * **Tela 1 (`#view-auth`):** Título centralizado no topo; coluna esquerda com ilustração SVG educacional e mensagem de boas-vindas; coluna direita com card branco que alterna entre **Login** (com destaque de primeiro acesso e botão **CRIAR MINHA CONTA AGORA**), **Criar Nova Conta** e **Redefinir Senha**.
   * **Tela 2 (`#view-tarefas`):** Grid de 2 colunas no desktop (esquerda: card Pomodoro; direita: card Lista de Tarefas) empilhado em 1 coluna no celular, além do card **HISTÓRICO DE ESTUDOS** logo abaixo ocupando a largura do container.
   * **Tela 3 (`#view-anotacoes`):** Card superior centralizado para digitar e adicionar nova anotação; abaixo, grid responsivo (`repeat(auto-fill, minmax(260px, 1fr))`) exibindo os cards individuais de anotações.
-  * **Menu Inferior Padronizado (`#app-bottom-nav`):** Barra fixa na base das Telas 2 e 3 com botões discretos **Exportar Dados / Importar Dados** à esquerda, abas **Tarefas / Anotações** centralizadas e o aviso *"Dados salvos localmente via localStorage"* à direita.
+  * **Menu Inferior Padronizado (`#app-bottom-nav`):** Barra fixa na base das Telas 2 e 3 com as abas **Tarefas / Anotações** centralizadas e o aviso *"Dados sincronizados na nuvem"* alinhado à direita.
 
 ---
 
-## 3. Modelo de Dados no `localStorage` (JSON)
-* **`organizador_usuarios`** (Array de contas locais):
-  ```json
-  [
-    {
-      "id": 1711234567000,
-      "usuario": "mariaarita",
-      "email": "maria@exemplo.com",
-      "senha": "123"
-    }
-  ]
-  ```
-* **`organizador_sessao`** (Objeto do usuário logado ou `null`):
+## 3. Modelo de Dados no Firebase Firestore e Sessão Local
+* **Projeto Firebase:** `organizador-estudos-6de20` (inicializado via `firebaseConfig`).
+* **Coleção `usuarios`** (documentos com ID único por estudante):
   ```json
   {
-    "id": 1711234567000,
-    "usuario": "mariaarita"
+    "id": "1711234567000",
+    "usuario": "mariaarita",
+    "email": "maria@exemplo.com",
+    "senha": "123"
   }
   ```
-* **`organizador_dados_[id]`** (Dados acadêmicos vinculados ao `id` do estudante logado):
+* **Coleção `dados_usuarios`** (documento identificado pelo `id` do usuário: `dados_usuarios/{id}`):
   ```json
   {
     "tarefas": [
@@ -78,32 +70,20 @@ A aplicação seguirá a estrutura Single-Page Client-Side definida na Constitui
     }
   }
   ```
+* **`organizador_sessao` (`localStorage`):** Mantém apenas `{ "id": "...", "usuario": "..." }` para lembrar o estudante autenticado entre recarregamentos (`F5`), enquanto todos os dados de conta e estudo residem na nuvem.
 
 ---
 
-## 4. Módulos JavaScript (`js/app.js`)
-1. **`StorageModule`:** Lê e grava JSON com segurança no `localStorage` (`getUsuarios`, `saveUsuarios`, `getSessao`, `setSessao`, `getDadosUsuario`, `saveDadosUsuario`).
-2. **`AuthModule`:** Gerencia login (diferenciando conta não encontrada de senha incorreta), destaque de primeiro acesso, cadastro local, redefinição direta de senha, alternância de visibilidade da senha e logout.
-3. **`NavigationModule`:** Alterna entre as visões (`auth`, `tarefas` e `anotacoes`) e atualiza o destaque da aba ativa no menu inferior.
-4. **`PomodoroModule`:** Controla o temporizador de 25 minutos (`1500` segundos) baseado em timestamps reais (`inicioTimestamp`, `fimPrevistoTimestamp`), persistência contínua no `localStorage`, recálculo em `visibilitychange`, restauração após `F5` e registro automático no histórico ao concluir.
-5. **`TasksModule`:** Renderiza, adiciona, marca/desmarca como concluída e exclui tarefas no `localStorage`.
-6. **`HistoryModule`:** Renderiza a lista de sessões concluídas (`historicoEstudos`), calcula o total de minutos estudados e permite limpar o histórico.
-7. **`NotesModule`:** Renderiza, adiciona, marca/desmarca o checkbox e exclui os cards de anotações no `localStorage`.
-8. **`BackupModule`:** Exporta backup `.json` (`tarefas`, `anotacoes` e `historicoEstudos`) e importa arquivos `.json` validando estrutura e restaurando os dados do usuário.
+## 4. Módulos JavaScript (`js/app.js` — ES Module)
+1. **`StorageModule`:** Camada assíncrona (`async/await`) de acesso ao **Cloud Firestore** (`getUsuarios`, `createUsuario`, `updateUsuarioSenha`, `getDadosUsuario`, `updateCampoUsuario`, `saveDadosUsuario`) além do controle de sessão do navegador (`getSessao`, `setSessao`, `getCurrentUserId`). Utiliza `{ merge: true }` nas gravações de campos para evitar sobrescrita concorrente.
+2. **`AuthModule`:** Gerencia login assíncrono consultando o Firestore (diferenciando conta não encontrada de senha incorreta), destaque de primeiro acesso, cadastro na coleção `usuarios`, redefinição direta de senha na nuvem, alternância de visibilidade da senha e logout.
+3. **`NavigationModule`:** Alterna entre as visões (`auth`, `tarefas` e `anotacoes`), carrega os dados da nuvem ao autenticar e atualiza o destaque da aba ativa no menu inferior.
+4. **`PomodoroModule`:** Controla o temporizador de 25 minutos (`1500` segundos) baseado em timestamps reais (`inicioTimestamp`, `fimPrevistoTimestamp`), salva transições no Firestore, recalcula em `visibilitychange`, restaura após `F5` ou login em outro dispositivo e registra sessões concluídas no histórico.
+5. **`TasksModule`:** Renderiza, adiciona, marca/desmarca como concluída e exclui tarefas persistindo em `dados_usuarios/{id}.tarefas`.
+6. **`HistoryModule`:** Renderiza a lista de sessões concluídas (`historicoEstudos`), calcula o total de minutos estudados e permite limpar o histórico no Firestore.
+7. **`NotesModule`:** Renderiza, adiciona, marca/desmarca o checkbox e exclui os cards de anotações persistindo em `dados_usuarios/{id}.anotacoes`.
 
 ---
 
-## 5. Estratégia de Migração Futura para Nuvem (Firebase / Supabase)
-A aplicação adota uma separação estrita entre **regra de negócio / UI** (`AuthModule`, `TasksModule`, `NotesModule`, `HistoryModule`, `PomodoroModule`) e **camada de persistência** (`StorageModule`), seguindo o padrão *Adapter / Repository*:
-
-1. **Interface Única de Persistência (`StorageModule`):** Nenhum módulo de tela acessa `window.localStorage` diretamente — toda leitura e gravação passa exclusivamente pelos métodos públicos de `StorageModule` (`getDadosUsuario`, `saveDadosUsuario`, `getUsuarios`, `saveUsuarios`, `getSessao`, `setSessao`).
-2. **Compatibilidade do Contrato JSON:** A estrutura `organizador_dados_[id]` (`tarefas`, `anotacoes`, `historicoEstudos`, `pomodoro`) mapeia diretamente para um documento NoSQL por usuário (ex.: coleção `users/{uid}` no **Cloud Firestore / Firebase**) ou tabelas relacionais vinculadas a `user_id` via Row Level Security no **Supabase (PostgreSQL)**.
-3. **Passos para Migração Sem Reescrever a UI:**
-   * Substituir internamente o `AuthModule` por **Firebase Authentication** ou **Supabase Auth** (mantendo os mesmos IDs de formulário e fluxo de tela).
-   * Converter os métodos de `StorageModule` para `async/await` apontando para o SDK do provedor escolhido (ou usar modo híbrido offline-first sincronizando `localStorage` com a nuvem).
-   * Manter o formato de exportação/importação `.json` como mecanismo portátil de backup independente de fornecedor.
-
----
-
-## 6. Estratégia de Testes
-Abertura direta do `index.html` no navegador validando: fluxo de primeiro acesso e login inexistente, cadastro sem e-mail, redefinição de senha, Pomodoro com timestamp real em troca de aba e `F5`, gravação automática no histórico de estudos, CRUD de tarefas e anotações, exportação/importação de backup `.json` e responsividade.
+## 5. Estratégia de Testes
+Abertura da aplicação via servidor local ou HTTP(S) (necessário para ES Modules `type="module"` sem bloqueio CORS de `file://`) validando: cadastro na coleção `usuarios`, login entre navegadores/máquinas diferentes, redefinição de senha na nuvem, Pomodoro com timestamp real e restauração em `F5`, registro automático em `historicoEstudos`, CRUD de tarefas e anotações no Firestore e remoção dos botões de backup manual mantendo *"Dados sincronizados na nuvem"* no rodapé.

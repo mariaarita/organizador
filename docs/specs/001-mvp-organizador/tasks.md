@@ -29,3 +29,8 @@
 - [x] **Tarefa 6.3 (Pomodoro Timestamp Real):** Persistir `inicioTimestamp`, `fimPrevistoTimestamp` e `rodando` no `localStorage`, calcular tempo restante pela diferença real, sincronizar via `visibilitychange` e restaurar após `F5`.
 - [x] **Tarefa 6.4 (Histórico de Estudos):** Salvar sessões concluídas em `historicoEstudos` (`id`, `data`, `horaInicio`, `horaFim`, `duracaoMinutos`) e implementar o card `HISTÓRICO DE ESTUDOS` com total de minutos e opção de limpar na `#view-tarefas`.
 - [x] **Tarefa 6.5 (Backup Exportar/Importar JSON):** Adicionar botões discretos de **Exportar Dados** e **Importar Dados** no menu inferior e implementar `BackupModule` no `js/app.js`.
+
+## Etapa 7: Migração para Nuvem (Firebase Firestore — v2.0)
+- [x] **Tarefa 7.1 (Documentação SDD v2.0):** Atualizar `spec.md`, `plan.md` e `tasks.md` registrando a arquitetura em nuvem com Firebase Firestore via CDN (ES Modules).
+- [x] **Tarefa 7.2 (HTML e CSS — ES Module e Rodapé):** Atualizar `<script type="module">` em `index.html`, remover os botões manuais de Exportar/Importar Dados do rodapé (e seus estilos em `css/style.css`) e alterar o texto informativo para `"Dados sincronizados na nuvem"`.
+- [x] **Tarefa 7.3 (StorageModule e AuthModule no Firestore):** Inicializar Firebase App + Firestore em `js/app.js` com `firebaseConfig` e adaptar `StorageModule` e `AuthModule` para persistir e consultar usuários, tarefas, anotações, Pomodoro e histórico diretamente no Firestore, removendo o `BackupModule`.

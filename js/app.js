@@ -1,13 +1,35 @@
 /* ==========================================================================
    ORGANIZADOR DE ESTUDOS E TAREFAS ESCOLAR
-   js/app.js — Lógica da Aplicação (Vanilla JS ES6+) — Versão 1.1
+   js/app.js — Lógica da Aplicação (Vanilla JS ES6+ / ES Module) — Versão 2.0
+   Persistência em Nuvem: Firebase Firestore via CDN
    Módulos: StorageModule, AuthModule, NavigationModule, PomodoroModule,
-            TasksModule, HistoryModule, NotesModule e BackupModule
+            TasksModule, HistoryModule e NotesModule
    ========================================================================== */
 
-'use strict';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import {
+    getFirestore,
+    collection,
+    doc,
+    getDoc,
+    getDocs,
+    setDoc,
+    updateDoc
+} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
-/** Exibe um toast discreto na tela para feedbacks de backup e histórico. */
+const firebaseConfig = {
+    apiKey: "AIzaSyCwUFEUXA3fn_A_CK-3sb8DOHcxyHsdFA0",
+    authDomain: "organizador-estudos-6de20.firebaseapp.com",
+    projectId: "organizador-estudos-6de20",
+    storageBucket: "organizador-estudos-6de20.firebasestorage.app",
+    messagingSenderId: "481418082915",
+    appId: "1:481418082915:web:c6e2830ce3b0b733685656"
+};
+
+const firebaseApp = initializeApp(firebaseConfig);
+const db = getFirestore(firebaseApp);
+
+/** Exibe um toast discreto na tela para feedbacks de sincronização e ações. */
 const showToast = (() => {
     let _timer = null;
     return function (mensagem, tipo = 'success') {
@@ -25,89 +47,158 @@ const showToast = (() => {
 
 /* ==========================================================================
    1. STORAGEMODULE
-   Responsável por toda leitura e gravação de dados no localStorage.
-   Interface isolada (Adapter/Repository) pronta para migração em nuvem.
+   Camada de persistência na nuvem (Firebase Firestore) para usuários,
+   tarefas, anotações, histórico de estudos e estado do Pomodoro.
    ========================================================================== */
 const StorageModule = (() => {
-    const KEYS = {
-        USUARIOS: 'organizador_usuarios',
-        SESSAO:   'organizador_sessao',
-        DADOS:    (id) => `organizador_dados_${id}`,
+    const COLLECTIONS = {
+        USUARIOS: 'usuarios',
+        DADOS:    'dados_usuarios',
     };
+    const SESSION_KEY = 'organizador_sessao';
 
-    /** Lê e faz parse seguro de um item do localStorage. */
-    function _get(key) {
+    let _dadosCache = {};
+
+    function _normalizarDados(raw) {
+        const obj = raw || {};
+        return {
+            tarefas:          Array.isArray(obj.tarefas) ? obj.tarefas : [],
+            anotacoes:        Array.isArray(obj.anotacoes) ? obj.anotacoes : [],
+            historicoEstudos: Array.isArray(obj.historicoEstudos) ? obj.historicoEstudos : [],
+            pomodoro:         obj.pomodoro || null,
+        };
+    }
+
+    // --- Sessão local do navegador (identifica o usuário logado no F5) ---
+
+    /** Retorna o objeto de sessão ativa (ou null). */
+    function getSessao() {
         try {
-            const raw = localStorage.getItem(key);
+            const raw = localStorage.getItem(SESSION_KEY);
             return raw ? JSON.parse(raw) : null;
         } catch {
             return null;
         }
     }
 
-    /** Serializa e grava um valor no localStorage. */
-    function _set(key, value) {
-        try {
-            localStorage.setItem(key, JSON.stringify(value));
-        } catch (e) {
-            console.error('[StorageModule] Erro ao gravar no localStorage:', e);
-        }
-    }
-
-    // --- API pública ---
-
-    /** Retorna o array de usuários cadastrados (ou [] se vazio). */
-    function getUsuarios() {
-        return _get(KEYS.USUARIOS) || [];
-    }
-
-    /** Persiste o array de usuários. */
-    function saveUsuarios(usuarios) {
-        _set(KEYS.USUARIOS, usuarios);
-    }
-
-    /** Retorna o objeto de sessão ativa (ou null). */
-    function getSessao() {
-        return _get(KEYS.SESSAO);
-    }
-
     /** Retorna o ID do usuário autenticado na sessão atual (ou null). */
     function getCurrentUserId() {
         const sessao = getSessao();
-        return sessao ? sessao.id : null;
+        return sessao && sessao.id ? String(sessao.id) : null;
     }
 
     /** Define a sessão ativa (passar null para encerrar). */
     function setSessao(sessao) {
-        _set(KEYS.SESSAO, sessao);
+        try {
+            if (sessao) {
+                localStorage.setItem(SESSION_KEY, JSON.stringify(sessao));
+            } else {
+                localStorage.removeItem(SESSION_KEY);
+            }
+        } catch (e) {
+            console.error('[StorageModule] Erro ao atualizar sessão:', e);
+        }
+    }
+
+    /** Limpa o cache em memória (chamado no logout). */
+    function clearCache() {
+        _dadosCache = {};
+    }
+
+    // --- Operações no Cloud Firestore ---
+
+    /** Retorna a lista de usuários cadastrados na coleção `usuarios`. */
+    async function getUsuarios() {
+        const snap = await getDocs(collection(db, COLLECTIONS.USUARIOS));
+        return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    }
+
+    /** Localiza um usuário por nome de usuário ou e-mail (case-insensitive). */
+    async function findUsuarioPorIdentificador(identificador) {
+        const alvo = identificador.trim().toLowerCase();
+        if (!alvo) return null;
+        const usuarios = await getUsuarios();
+        return usuarios.find(
+            (u) =>
+                (u.usuario && u.usuario.toLowerCase() === alvo) ||
+                (u.email && u.email.toLowerCase() === alvo)
+        ) || null;
+    }
+
+    /** Cria um novo usuário na coleção `usuarios` e inicializa seus dados na nuvem. */
+    async function createUsuario({ usuario, email, senha }) {
+        const id = String(Date.now());
+        const novo = {
+            id:      id,
+            usuario: usuario,
+            email:   email || '',
+            senha:   senha,
+        };
+
+        await setDoc(doc(db, COLLECTIONS.USUARIOS, id), novo);
+
+        const dadosIniciais = _normalizarDados(null);
+        await setDoc(doc(db, COLLECTIONS.DADOS, id), dadosIniciais);
+        _dadosCache[id] = dadosIniciais;
+
+        return novo;
+    }
+
+    /** Atualiza a senha do usuário diretamente no documento do Firestore. */
+    async function updateUsuarioSenha(id, novaSenha) {
+        await updateDoc(doc(db, COLLECTIONS.USUARIOS, String(id)), { senha: novaSenha });
     }
 
     /**
-     * Retorna os dados acadêmicos do usuário logado com defaults garantidos.
-     * Estrutura: { tarefas: [], anotacoes: [], historicoEstudos: [], pomodoro: null }
+     * Retorna os dados acadêmicos do usuário logado diretamente do Firestore.
+     * Utiliza cache em memória quando `forceRefresh` é false.
      */
-    function getDadosUsuario(id) {
-        const raw = _get(KEYS.DADOS(id)) || {};
-        return {
-            tarefas:          Array.isArray(raw.tarefas) ? raw.tarefas : [],
-            anotacoes:        Array.isArray(raw.anotacoes) ? raw.anotacoes : [],
-            historicoEstudos: Array.isArray(raw.historicoEstudos) ? raw.historicoEstudos : [],
-            pomodoro:         raw.pomodoro || null,
-        };
+    async function getDadosUsuario(id, forceRefresh = false) {
+        const key = String(id);
+        if (!forceRefresh && _dadosCache[key]) {
+            return _dadosCache[key];
+        }
+
+        const snap = await getDoc(doc(db, COLLECTIONS.DADOS, key));
+        const normalizados = _normalizarDados(snap.exists() ? snap.data() : null);
+        _dadosCache[key] = normalizados;
+        return normalizados;
     }
 
-    /** Persiste os dados acadêmicos do usuário. */
-    function saveDadosUsuario(id, dados) {
-        _set(KEYS.DADOS(id), dados);
+    /** Atualiza apenas um campo específico do documento de dados no Firestore. */
+    async function updateCampoUsuario(id, campo, valor) {
+        const key = String(id);
+        if (!_dadosCache[key]) {
+            _dadosCache[key] = _normalizarDados(null);
+        }
+        _dadosCache[key][campo] = valor;
+
+        await setDoc(
+            doc(db, COLLECTIONS.DADOS, key),
+            { [campo]: valor },
+            { merge: true }
+        );
+    }
+
+    /** Persiste o objeto completo de dados acadêmicos do usuário no Firestore. */
+    async function saveDadosUsuario(id, dados) {
+        const key = String(id);
+        const normalizados = _normalizarDados(dados);
+        _dadosCache[key] = normalizados;
+        await setDoc(doc(db, COLLECTIONS.DADOS, key), normalizados, { merge: true });
     }
 
     return {
-        getUsuarios,
-        saveUsuarios,
         getSessao,
         getCurrentUserId,
         setSessao,
+        clearCache,
+        getUsuarios,
+        findUsuarioPorIdentificador,
+        createUsuario,
+        updateUsuarioSenha,
         getDadosUsuario,
+        updateCampoUsuario,
         saveDadosUsuario,
     };
 })();
@@ -116,7 +207,7 @@ const StorageModule = (() => {
 /* ==========================================================================
    2. AUTHMODULE
    Gerencia cadastro, login, visualização de senha,
-   redefinição direta de senha e logout.
+   redefinição direta de senha e logout integrados ao Firestore.
    ========================================================================== */
 const AuthModule = (() => {
 
@@ -189,10 +280,26 @@ const AuthModule = (() => {
         _hideFeedback();
     }
 
+    /** Controla estado de carregamento do botão de envio de um formulário. */
+    function _setSubmitting(form, isLoading, loadingText) {
+        const btn = form.querySelector('button[type="submit"]');
+        if (!btn) return;
+        if (isLoading) {
+            btn.dataset.originalText = btn.textContent;
+            btn.textContent = loadingText;
+            btn.disabled = true;
+        } else {
+            if (btn.dataset.originalText) {
+                btn.textContent = btn.dataset.originalText;
+            }
+            btn.disabled = false;
+        }
+    }
+
     // --- Handlers de autenticação ---
 
-    /** Processa o submit do formulário de login. */
-    function _handleLogin(e) {
+    /** Processa o submit do formulário de login consultando o Firestore. */
+    async function _handleLogin(e) {
         e.preventDefault();
         _hideFeedback();
 
@@ -204,34 +311,37 @@ const AuthModule = (() => {
             return;
         }
 
-        const usuarios = StorageModule.getUsuarios();
-        const contaExistente = usuarios.find(
-            (u) =>
-                u.usuario.toLowerCase() === identificador.toLowerCase() ||
-                (u.email && u.email.toLowerCase() === identificador.toLowerCase())
-        );
+        _setSubmitting(formLogin, true, 'CONECTANDO...');
+        try {
+            const contaExistente = await StorageModule.findUsuarioPorIdentificador(identificador);
 
-        if (!contaExistente) {
-            _showFeedback(
-                'Conta não encontrada. Se este é o seu primeiro acesso, clique em Criar Minha Conta Agora.',
-                'error'
-            );
-            return;
+            if (!contaExistente) {
+                _showFeedback(
+                    'Conta não encontrada. Se este é o seu primeiro acesso, clique em Criar Minha Conta Agora.',
+                    'error'
+                );
+                return;
+            }
+
+            if (contaExistente.senha !== senha) {
+                _showFeedback('Usuário/e-mail ou senha incorretos. Tente novamente.', 'error');
+                return;
+            }
+
+            // Salva sessão local e carrega os dados da nuvem
+            StorageModule.setSessao({ id: contaExistente.id, usuario: contaExistente.usuario });
+            _resetForm(formLogin);
+            await NavigationModule.goToApp(contaExistente.usuario);
+        } catch (err) {
+            console.error('[AuthModule] Erro ao autenticar:', err);
+            _showFeedback('Erro ao conectar com a nuvem. Verifique sua internet e tente novamente.', 'error');
+        } finally {
+            _setSubmitting(formLogin, false);
         }
-
-        if (contaExistente.senha !== senha) {
-            _showFeedback('Usuário/e-mail ou senha incorretos. Tente novamente.', 'error');
-            return;
-        }
-
-        // Sessão salva e troca para a tela principal
-        StorageModule.setSessao({ id: contaExistente.id, usuario: contaExistente.usuario });
-        _resetForm(formLogin);
-        NavigationModule.goToApp(contaExistente.usuario);
     }
 
-    /** Processa o submit do formulário de cadastro. */
-    function _handleRegister(e) {
+    /** Processa o submit do formulário de cadastro criando documento no Firestore. */
+    async function _handleRegister(e) {
         e.preventDefault();
         _hideFeedback();
 
@@ -239,7 +349,6 @@ const AuthModule = (() => {
         const email   = inpRegEmail.value.trim();   // opcional
         const senha   = inpRegSenha.value;
 
-        // Validações
         if (!usuario) {
             _showFeedback('O nome de usuário é obrigatório.', 'error');
             return;
@@ -249,36 +358,33 @@ const AuthModule = (() => {
             return;
         }
 
-        const usuarios = StorageModule.getUsuarios();
+        _setSubmitting(formRegister, true, 'CADASTRANDO...');
+        try {
+            const usuarios = await StorageModule.getUsuarios();
+            const duplicado = usuarios.some(
+                (u) => u.usuario && u.usuario.toLowerCase() === usuario.toLowerCase()
+            );
 
-        // Usuário duplicado
-        const duplicado = usuarios.some(
-            (u) => u.usuario.toLowerCase() === usuario.toLowerCase()
-        );
-        if (duplicado) {
-            _showFeedback(`O usuário "${usuario}" já está em uso. Escolha outro.`, 'error');
-            return;
+            if (duplicado) {
+                _showFeedback(`O usuário "${usuario}" já está em uso. Escolha outro.`, 'error');
+                return;
+            }
+
+            const novo = await StorageModule.createUsuario({ usuario, email, senha });
+
+            StorageModule.setSessao({ id: novo.id, usuario: novo.usuario });
+            _resetForm(formRegister);
+            await NavigationModule.goToApp(novo.usuario);
+        } catch (err) {
+            console.error('[AuthModule] Erro ao cadastrar:', err);
+            _showFeedback('Erro ao criar conta na nuvem. Tente novamente em instantes.', 'error');
+        } finally {
+            _setSubmitting(formRegister, false);
         }
-
-        // Cria o novo registro
-        const novo = {
-            id:      Date.now(),
-            usuario: usuario,
-            email:   email || '',
-            senha:   senha,
-        };
-
-        usuarios.push(novo);
-        StorageModule.saveUsuarios(usuarios);
-
-        // Inicia sessão imediatamente
-        StorageModule.setSessao({ id: novo.id, usuario: novo.usuario });
-        _resetForm(formRegister);
-        NavigationModule.goToApp(novo.usuario);
     }
 
-    /** Processa o submit do formulário de redefinição de senha. */
-    function _handleReset(e) {
+    /** Processa o submit do formulário de redefinição de senha no Firestore. */
+    async function _handleReset(e) {
         e.preventDefault();
         _hideFeedback();
 
@@ -294,32 +400,31 @@ const AuthModule = (() => {
             return;
         }
 
-        const usuarios = StorageModule.getUsuarios();
-        const idx = usuarios.findIndex(
-            (u) =>
-                u.usuario.toLowerCase() === identificador.toLowerCase() ||
-                (u.email && u.email.toLowerCase() === identificador.toLowerCase())
-        );
+        _setSubmitting(formReset, true, 'SALVANDO...');
+        try {
+            const conta = await StorageModule.findUsuarioPorIdentificador(identificador);
+            if (!conta) {
+                _showFeedback('Nenhum cadastro encontrado com esse usuário ou e-mail.', 'error');
+                return;
+            }
 
-        if (idx === -1) {
-            _showFeedback('Nenhum cadastro encontrado com esse usuário ou e-mail.', 'error');
-            return;
+            await StorageModule.updateUsuarioSenha(conta.id, novaSenha);
+
+            _resetForm(formReset);
+            _showForm('login');
+            _showFeedback('Senha redefinida com sucesso na nuvem! Faça seu login.', 'success');
+        } catch (err) {
+            console.error('[AuthModule] Erro ao redefinir senha:', err);
+            _showFeedback('Erro ao atualizar senha na nuvem. Tente novamente.', 'error');
+        } finally {
+            _setSubmitting(formReset, false);
         }
-
-        // Atualiza a senha
-        usuarios[idx].senha = novaSenha;
-        StorageModule.saveUsuarios(usuarios);
-
-        _resetForm(formReset);
-        _showForm('login');
-        _showFeedback('Senha redefinida com sucesso! Faça seu login.', 'success');
     }
 
-    /** Encerra a sessão e retorna à tela de autenticação. */
+    /** Encerra a sessão local e retorna à tela de autenticação. */
     function _handleLogout() {
-        if (typeof PomodoroModule !== 'undefined') {
-            PomodoroModule.stopLoop();
-        }
+        PomodoroModule.stopLoop();
+        StorageModule.clearCache();
         StorageModule.setSessao(null);
         NavigationModule.goToAuth();
     }
@@ -327,12 +432,10 @@ const AuthModule = (() => {
     // --- Inicialização ---
 
     function init() {
-        // Submits dos formulários
         formLogin.addEventListener('submit', _handleLogin);
         formRegister.addEventListener('submit', _handleRegister);
         formReset.addEventListener('submit', _handleReset);
 
-        // Navegação entre formulários
         const abrirCadastro = () => {
             _resetForm(formLogin);
             _showForm('register');
@@ -354,14 +457,12 @@ const AuthModule = (() => {
             _showForm('login');
         });
 
-        // Botões "Visualizar / Ocultar" senha (delegação via data-target)
         document.querySelectorAll('.btn-toggle-pass').forEach((btn) => {
             btn.addEventListener('click', () => {
                 _togglePasswordVisibility(btn.dataset.target, btn);
             });
         });
 
-        // Logout
         btnLogout.addEventListener('click', _handleLogout);
     }
 
@@ -372,11 +473,10 @@ const AuthModule = (() => {
 /* ==========================================================================
    3. NAVIGATIONMODULE
    Alterna entre as visões (auth, tarefas e anotações) e gerencia
-   o cabeçalho, o menu inferior e o destaque da aba ativa.
+   o cabeçalho, o menu inferior e a sincronização com o Firestore.
    ========================================================================== */
 const NavigationModule = (() => {
 
-    // Visões e elementos de layout
     const viewAuth     = document.getElementById('view-auth');
     const viewTarefas  = document.getElementById('view-tarefas');
     const viewAnotacoes= document.getElementById('view-anotacoes');
@@ -387,14 +487,12 @@ const NavigationModule = (() => {
 
     const navTabs      = document.querySelectorAll('.nav-tab');
 
-    /** Oculta todas as visões de conteúdo. */
     function _hideAllViews() {
         viewAuth.classList.add('hidden');
         viewTarefas.classList.add('hidden');
         viewAnotacoes.classList.add('hidden');
     }
 
-    /** Atualiza a classe `.active` nas abas do menu inferior. */
     function _setActiveTab(viewName) {
         navTabs.forEach((tab) => {
             tab.classList.toggle('active', tab.dataset.view === viewName);
@@ -402,10 +500,10 @@ const NavigationModule = (() => {
     }
 
     /**
-     * Exibe a tela solicitada.
+     * Exibe a tela solicitada carregando os dados sincronizados.
      * @param {'auth'|'tarefas'|'anotacoes'} viewName
      */
-    function showView(viewName) {
+    async function showView(viewName) {
         _hideAllViews();
 
         if (viewName === 'auth') {
@@ -415,32 +513,47 @@ const NavigationModule = (() => {
             return;
         }
 
-        // Telas autenticadas (tarefas | anotações)
         appHeader.classList.remove('hidden');
         appBottomNav.classList.remove('hidden');
+        _setActiveTab(viewName);
+
+        const id = StorageModule.getCurrentUserId();
+        if (id) {
+            try {
+                await StorageModule.getDadosUsuario(id, true);
+            } catch (err) {
+                console.error('[NavigationModule] Erro ao sincronizar dados:', err);
+                showToast('Não foi possível sincronizar com a nuvem.', 'error');
+            }
+        }
 
         if (viewName === 'tarefas') {
             viewTarefas.classList.remove('hidden');
-            // Renderiza as tarefas e o histórico do usuário atual ao exibir a tela
-            if (typeof TasksModule !== 'undefined') TasksModule.render();
-            if (typeof HistoryModule !== 'undefined') HistoryModule.render();
+            await TasksModule.render();
+            await HistoryModule.render();
         } else if (viewName === 'anotacoes') {
             viewAnotacoes.classList.remove('hidden');
-            // Renderiza as anotações do usuário atual ao exibir a tela
-            if (typeof NotesModule !== 'undefined') NotesModule.render();
+            await NotesModule.render();
         }
-
-        _setActiveTab(viewName);
     }
 
     /**
      * Leva o usuário para a tela principal da aplicação após login/cadastro.
      * @param {string} nomeUsuario - Nome do estudante para exibir no cabeçalho.
      */
-    function goToApp(nomeUsuario) {
+    async function goToApp(nomeUsuario) {
         headerUser.textContent = `Olá, ${nomeUsuario}`;
-        if (typeof PomodoroModule !== 'undefined') PomodoroModule.restore();
-        showView('tarefas');
+        const id = StorageModule.getCurrentUserId();
+        if (id) {
+            try {
+                await StorageModule.getDadosUsuario(id, true);
+            } catch (err) {
+                console.error('[NavigationModule] Erro ao carregar dados do Firestore:', err);
+                showToast('Erro ao carregar dados da nuvem.', 'error');
+            }
+        }
+        await PomodoroModule.restore();
+        await showView('tarefas');
     }
 
     /** Retorna à tela de autenticação (logout). */
@@ -448,7 +561,6 @@ const NavigationModule = (() => {
         showView('auth');
     }
 
-    /** Inicializa os listeners das abas do menu inferior. */
     function init() {
         navTabs.forEach((tab) => {
             tab.addEventListener('click', () => {
@@ -464,8 +576,8 @@ const NavigationModule = (() => {
 /* ==========================================================================
    4. POMODOROMODULE
    Controla o temporizador de 25 minutos baseado em timestamp real:
-   persiste estado no localStorage, recalcula via visibilitychange e
-   restaura sessões em andamento após F5.
+   persiste estado no Firestore, recalcula via visibilitychange e
+   restaura sessões em andamento após F5 ou troca de dispositivo.
    ========================================================================== */
 const PomodoroModule = (() => {
 
@@ -474,25 +586,23 @@ const PomodoroModule = (() => {
     let _segundosRestantes    = TOTAL_SEGUNDOS;
     let _intervalo            = null;
     let _rodando              = false;
+    let _concluindo           = false;
     let _inicioTimestamp      = null;
     let _fimPrevistoTimestamp = null;
     let _cicloInicioTimestamp = null;
 
-    // Referências ao DOM
     const elDisplay   = document.getElementById('pomodoro-display');
     const elAlert     = document.getElementById('pomodoro-alert');
     const btnStart    = document.getElementById('btn-pomodoro-start');
     const btnPause    = document.getElementById('btn-pomodoro-pause');
     const btnReset    = document.getElementById('btn-pomodoro-reset');
 
-    /** Formata segundos totais em "MM:SS". */
     function _formatar(seg) {
         const m = Math.floor(seg / 60).toString().padStart(2, '0');
         const s = (seg % 60).toString().padStart(2, '0');
         return `${m}:${s}`;
     }
 
-    /** Formata timestamp em data "DD/MM/AAAA". */
     function _formatarData(ts) {
         const d = new Date(ts);
         const dia = String(d.getDate()).padStart(2, '0');
@@ -501,7 +611,6 @@ const PomodoroModule = (() => {
         return `${dia}/${mes}/${ano}`;
     }
 
-    /** Formata timestamp em hora "HH:MM". */
     function _formatarHora(ts) {
         const d = new Date(ts);
         const hh = String(d.getHours()).padStart(2, '0');
@@ -509,78 +618,81 @@ const PomodoroModule = (() => {
         return `${hh}:${mm}`;
     }
 
-    /** Atualiza o visor com o tempo atual. */
     function _atualizarDisplay() {
         elDisplay.textContent = _formatar(_segundosRestantes);
     }
 
-    /** Aplica o estado visual de "concluído" ao visor. */
     function _marcarConcluido() {
         elDisplay.classList.add('pomodoro-done');
         elAlert.classList.remove('hidden');
     }
 
-    /** Remove o estado visual de "concluído". */
     function _limparConcluido() {
         elDisplay.classList.remove('pomodoro-done');
         elAlert.classList.add('hidden');
     }
 
-    /** Atualiza os estados disabled dos botões. */
     function _atualizarBotoes() {
         btnStart.disabled = _rodando || _segundosRestantes <= 0;
         btnPause.disabled = !_rodando;
     }
 
-    /** Para o intervalo sem alterar estado persistido. */
     function _pararIntervalo() {
         clearInterval(_intervalo);
         _intervalo = null;
     }
 
-    /** Salva o estado atual do Pomodoro no localStorage do usuário logado. */
-    function _salvarEstado() {
+    /** Salva o estado atual do Pomodoro no Firestore do usuário logado. */
+    async function _salvarEstado() {
         const id = StorageModule.getCurrentUserId();
         if (!id) return;
-        const dados = StorageModule.getDadosUsuario(id);
-        dados.pomodoro = {
-            rodando:              _rodando,
-            segundosRestantes:    _segundosRestantes,
-            inicioTimestamp:      _inicioTimestamp,
-            fimPrevistoTimestamp: _fimPrevistoTimestamp,
-            cicloInicioTimestamp: _cicloInicioTimestamp,
-        };
-        StorageModule.saveDadosUsuario(id, dados);
+        try {
+            await StorageModule.updateCampoUsuario(id, 'pomodoro', {
+                rodando:              _rodando,
+                segundosRestantes:    _segundosRestantes,
+                inicioTimestamp:      _inicioTimestamp,
+                fimPrevistoTimestamp: _fimPrevistoTimestamp,
+                cicloInicioTimestamp: _cicloInicioTimestamp,
+            });
+        } catch (err) {
+            console.error('[PomodoroModule] Erro ao salvar estado na nuvem:', err);
+            showToast('Erro ao sincronizar Pomodoro na nuvem.', 'error');
+        }
     }
 
-    /** Conclui o ciclo Pomodoro, registra no histórico e atualiza o estado. */
-    function _concluirCiclo(fimTs) {
-        _pararIntervalo();
-        _rodando = false;
-        _segundosRestantes = 0;
+    /** Conclui o ciclo Pomodoro, registra no histórico e atualiza o Firestore. */
+    async function _concluirCiclo(fimTs) {
+        if (_concluindo) return;
+        _concluindo = true;
 
-        const fimReal   = fimTs || Date.now();
-        const inicioRef = _cicloInicioTimestamp || _inicioTimestamp || (fimReal - TOTAL_SEGUNDOS * 1000);
-        const duracaoMinutos = Math.max(1, Math.round(TOTAL_SEGUNDOS / 60));
+        try {
+            _pararIntervalo();
+            _rodando = false;
+            _segundosRestantes = 0;
 
-        if (typeof HistoryModule !== 'undefined') {
-            HistoryModule.addSession({
+            const fimReal   = fimTs || Date.now();
+            const inicioRef = _cicloInicioTimestamp || _inicioTimestamp || (fimReal - TOTAL_SEGUNDOS * 1000);
+            const duracaoMinutos = Math.max(1, Math.round(TOTAL_SEGUNDOS / 60));
+
+            _inicioTimestamp      = null;
+            _fimPrevistoTimestamp = null;
+            _cicloInicioTimestamp = null;
+
+            _atualizarDisplay();
+            _atualizarBotoes();
+            _marcarConcluido();
+
+            await HistoryModule.addSession({
                 id:             fimReal,
                 data:           _formatarData(fimReal),
                 horaInicio:     _formatarHora(inicioRef),
                 horaFim:        _formatarHora(fimReal),
                 duracaoMinutos: duracaoMinutos,
             });
+            await _salvarEstado();
+        } finally {
+            _concluindo = false;
         }
-
-        _inicioTimestamp      = null;
-        _fimPrevistoTimestamp = null;
-        _cicloInicioTimestamp = null;
-
-        _salvarEstado();
-        _atualizarDisplay();
-        _atualizarBotoes();
-        _marcarConcluido();
     }
 
     /** Recalcula o tempo restante pela diferença real do relógio. */
@@ -595,14 +707,13 @@ const PomodoroModule = (() => {
         }
     }
 
-    /** Inicia o loop de atualização do visor. */
     function _iniciarLoop() {
         _pararIntervalo();
         _intervalo = setInterval(_sincronizarPorTimestamp, 500);
     }
 
-    /** Inicia ou retoma a contagem salvando timestamps reais no localStorage. */
-    function _iniciar() {
+    /** Inicia ou retoma a contagem salvando timestamps reais no Firestore. */
+    async function _iniciar() {
         if (_rodando || _segundosRestantes <= 0) return;
 
         const agora = Date.now();
@@ -615,18 +726,18 @@ const PomodoroModule = (() => {
 
         _limparConcluido();
         _atualizarBotoes();
-        _salvarEstado();
         _iniciarLoop();
+        await _salvarEstado();
     }
 
     /** Pausa a contagem (congela o tempo restante calculado via timestamp). */
-    function _pausar() {
+    async function _pausar() {
         if (!_rodando) return;
 
         if (_fimPrevistoTimestamp) {
             const restante = Math.max(0, Math.ceil((_fimPrevistoTimestamp - Date.now()) / 1000));
             if (restante <= 0) {
-                _concluirCiclo(_fimPrevistoTimestamp);
+                await _concluirCiclo(_fimPrevistoTimestamp);
                 return;
             }
             _segundosRestantes = restante;
@@ -637,13 +748,13 @@ const PomodoroModule = (() => {
         _inicioTimestamp      = null;
         _fimPrevistoTimestamp = null;
 
-        _salvarEstado();
         _atualizarDisplay();
         _atualizarBotoes();
+        await _salvarEstado();
     }
 
     /** Reinicia: para a contagem, limpa timestamps e volta para 25:00. */
-    function _reiniciar() {
+    async function _reiniciar() {
         _pararIntervalo();
         _rodando              = false;
         _segundosRestantes    = TOTAL_SEGUNDOS;
@@ -652,16 +763,20 @@ const PomodoroModule = (() => {
         _cicloInicioTimestamp = null;
 
         _limparConcluido();
-        _salvarEstado();
         _atualizarDisplay();
         _atualizarBotoes();
+        await _salvarEstado();
     }
 
-    /** Restaura o estado do Pomodoro salvo para o usuário logado (após F5 ou login). */
-    function restore() {
+    /** Restaura o estado do Pomodoro salvo no Firestore (após F5 ou login). */
+    async function restore() {
         _pararIntervalo();
         const id = StorageModule.getCurrentUserId();
-        const saved = id ? StorageModule.getDadosUsuario(id).pomodoro : null;
+        let saved = null;
+        if (id) {
+            const dados = await StorageModule.getDadosUsuario(id);
+            saved = dados.pomodoro;
+        }
 
         if (!saved) {
             _rodando              = false;
@@ -689,7 +804,7 @@ const PomodoroModule = (() => {
                 _atualizarBotoes();
                 _iniciarLoop();
             } else {
-                _concluirCiclo(_fimPrevistoTimestamp);
+                await _concluirCiclo(_fimPrevistoTimestamp);
             }
             return;
         }
@@ -709,7 +824,7 @@ const PomodoroModule = (() => {
         _atualizarBotoes();
     }
 
-    /** Interrompe apenas o loop em memória (usado no logout sem apagar estado salvo). */
+    /** Interrompe apenas o loop em memória (usado no logout sem apagar estado na nuvem). */
     function stopLoop() {
         _pararIntervalo();
         _rodando = false;
@@ -720,7 +835,6 @@ const PomodoroModule = (() => {
         btnPause.addEventListener('click', _pausar);
         btnReset.addEventListener('click', _reiniciar);
 
-        // Recalcula imediatamente quando o usuário volta para a aba/desbloqueia o celular
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
                 _sincronizarPorTimestamp();
@@ -737,8 +851,7 @@ const PomodoroModule = (() => {
 
 /* ==========================================================================
    5. TASKSMODULE
-   Renderiza, adiciona, alterna conclusão e exclui tarefas,
-   vinculando cada operação ao localStorage via StorageModule.
+   Renderiza, adiciona, alterna conclusão e exclui tarefas no Firestore.
    ========================================================================== */
 const TasksModule = (() => {
 
@@ -747,33 +860,24 @@ const TasksModule = (() => {
     const elTaskList   = document.getElementById('task-list');
     const elTaskEmpty  = document.getElementById('task-empty');
 
-    /** Lê a lista de tarefas do usuário atual do localStorage. */
-    function _getTarefas() {
+    async function _getTarefas() {
         const id = StorageModule.getCurrentUserId();
         if (!id) return [];
-        const dados = StorageModule.getDadosUsuario(id);
+        const dados = await StorageModule.getDadosUsuario(id);
         return dados.tarefas || [];
     }
 
-    /** Persiste o array de tarefas do usuário atual. */
-    function _saveTarefas(tarefas) {
+    async function _saveTarefas(tarefas) {
         const id = StorageModule.getCurrentUserId();
         if (!id) return;
-        const dados = StorageModule.getDadosUsuario(id);
-        dados.tarefas = tarefas;
-        StorageModule.saveDadosUsuario(id, dados);
+        await StorageModule.updateCampoUsuario(id, 'tarefas', tarefas);
     }
 
-    /**
-     * Cria o elemento <li> de uma tarefa.
-     * @param {{ id: number, texto: string, concluida: boolean }} tarefa
-     */
     function _criarItemDOM(tarefa) {
         const li = document.createElement('li');
         li.className = `task-item${tarefa.concluida ? ' done' : ''}`;
         li.dataset.id = tarefa.id;
 
-        // Círculo de status (pêssego ao concluir)
         const checkBtn = document.createElement('span');
         checkBtn.className = 'task-check';
         checkBtn.setAttribute('role', 'checkbox');
@@ -781,18 +885,15 @@ const TasksModule = (() => {
         checkBtn.setAttribute('aria-label', 'Marcar como concluída');
         checkBtn.setAttribute('tabindex', '0');
 
-        // Ícone SVG de check (visível apenas quando concluída)
         checkBtn.innerHTML = `
             <svg class="task-check-icon" viewBox="0 0 12 12" aria-hidden="true">
                 <polyline points="1.5,6 4.5,9 10.5,3"></polyline>
             </svg>`;
 
-        // Texto da tarefa
         const texto = document.createElement('span');
         texto.className = 'task-text';
         texto.textContent = tarefa.texto;
 
-        // Botão de excluir (lixeira vermelha)
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'task-delete';
@@ -812,7 +913,6 @@ const TasksModule = (() => {
         li.appendChild(texto);
         li.appendChild(delBtn);
 
-        // Clique no círculo ou no texto → alterna conclusão
         const toggleConcluida = () => _toggleTarefa(tarefa.id);
         checkBtn.addEventListener('click', toggleConcluida);
         checkBtn.addEventListener('keydown', (e) => {
@@ -820,7 +920,6 @@ const TasksModule = (() => {
         });
         texto.addEventListener('click', toggleConcluida);
 
-        // Clique na lixeira → exclui
         delBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             _excluirTarefa(tarefa.id);
@@ -829,9 +928,8 @@ const TasksModule = (() => {
         return li;
     }
 
-    /** Renderiza toda a lista de tarefas do zero. */
-    function _render() {
-        const tarefas = _getTarefas();
+    async function _render() {
+        const tarefas = await _getTarefas();
         elTaskList.innerHTML = '';
 
         if (tarefas.length === 0) {
@@ -843,49 +941,56 @@ const TasksModule = (() => {
         tarefas.forEach((t) => elTaskList.appendChild(_criarItemDOM(t)));
     }
 
-    /** Adiciona uma nova tarefa à lista e ao localStorage. */
-    function _adicionarTarefa() {
+    async function _adicionarTarefa() {
         const texto = elTaskInput.value.trim();
         if (!texto) return;
 
-        const tarefas = _getTarefas();
-        tarefas.push({ id: Date.now(), texto: texto, concluida: false });
-        _saveTarefas(tarefas);
-
         elTaskInput.value = '';
         elTaskInput.focus();
-        _render();
+
+        try {
+            const tarefas = [...await _getTarefas(), { id: Date.now(), texto: texto, concluida: false }];
+            await _saveTarefas(tarefas);
+            await _render();
+        } catch (err) {
+            console.error('[TasksModule] Erro ao adicionar tarefa:', err);
+            showToast('Erro ao salvar tarefa na nuvem.', 'error');
+        }
     }
 
-    /** Alterna o status de conclusão de uma tarefa pelo id. */
-    function _toggleTarefa(id) {
-        const tarefas = _getTarefas();
-        const idx = tarefas.findIndex((t) => t.id === id);
-        if (idx === -1) return;
-        tarefas[idx].concluida = !tarefas[idx].concluida;
-        _saveTarefas(tarefas);
-        _render();
+    async function _toggleTarefa(id) {
+        try {
+            const tarefas = (await _getTarefas()).map((t) =>
+                t.id === id ? { ...t, concluida: !t.concluida } : t
+            );
+            await _saveTarefas(tarefas);
+            await _render();
+        } catch (err) {
+            console.error('[TasksModule] Erro ao atualizar tarefa:', err);
+            showToast('Erro ao atualizar tarefa na nuvem.', 'error');
+        }
     }
 
-    /** Remove uma tarefa pelo id. */
-    function _excluirTarefa(id) {
-        const tarefas = _getTarefas().filter((t) => t.id !== id);
-        _saveTarefas(tarefas);
-        _render();
+    async function _excluirTarefa(id) {
+        try {
+            const tarefas = (await _getTarefas()).filter((t) => t.id !== id);
+            await _saveTarefas(tarefas);
+            await _render();
+        } catch (err) {
+            console.error('[TasksModule] Erro ao excluir tarefa:', err);
+            showToast('Erro ao excluir tarefa na nuvem.', 'error');
+        }
     }
 
     function init() {
         btnAddTask.addEventListener('click', _adicionarTarefa);
-
-        // Adicionar com Enter no campo de texto
         elTaskInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') _adicionarTarefa();
         });
     }
 
-    /** Recarrega a lista (chamado pelo NavigationModule ao exibir a Tela 2). */
-    function render() {
-        _render();
+    async function render() {
+        await _render();
     }
 
     return { init, render };
@@ -895,7 +1000,7 @@ const TasksModule = (() => {
 /* ==========================================================================
    6. NOTESMODULE
    Renderiza, adiciona, alterna checkbox de revisão e exclui cards de
-   anotações, vinculando cada operação ao localStorage via StorageModule.
+   anotações diretamente no Firestore.
    ========================================================================== */
 const NotesModule = (() => {
 
@@ -904,42 +1009,31 @@ const NotesModule = (() => {
     const elNotesGrid  = document.getElementById('notes-grid');
     const elNotesEmpty = document.getElementById('notes-empty');
 
-    /** Lê a lista de anotações do usuário atual do localStorage. */
-    function _getAnotacoes() {
+    async function _getAnotacoes() {
         const id = StorageModule.getCurrentUserId();
         if (!id) return [];
-        const dados = StorageModule.getDadosUsuario(id);
+        const dados = await StorageModule.getDadosUsuario(id);
         return dados.anotacoes || [];
     }
 
-    /** Persiste o array de anotações do usuário atual. */
-    function _saveAnotacoes(anotacoes) {
+    async function _saveAnotacoes(anotacoes) {
         const id = StorageModule.getCurrentUserId();
         if (!id) return;
-        const dados = StorageModule.getDadosUsuario(id);
-        dados.anotacoes = anotacoes;
-        StorageModule.saveDadosUsuario(id, dados);
+        await StorageModule.updateCampoUsuario(id, 'anotacoes', anotacoes);
     }
 
-    /**
-     * Cria o elemento .note-card para uma anotação.
-     * @param {{ id: number, texto: string, concluida: boolean }} anotacao
-     */
     function _criarCardDOM(anotacao) {
         const card = document.createElement('article');
         card.className = `note-card${anotacao.concluida ? ' done' : ''}`;
         card.dataset.id = anotacao.id;
 
-        // Texto da anotação
         const texto = document.createElement('p');
         texto.className = 'note-text';
         texto.textContent = anotacao.texto;
 
-        // Rodapé: checkbox (esquerda) + lixeira (direita)
         const footer = document.createElement('div');
         footer.className = 'note-footer';
 
-        // Label + checkbox de revisão
         const checkLabel = document.createElement('label');
         checkLabel.className = 'note-check-label';
 
@@ -954,7 +1048,6 @@ const NotesModule = (() => {
         checkLabel.appendChild(checkbox);
         checkLabel.appendChild(checkSpan);
 
-        // Botão de excluir (lixeira vermelha)
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'note-delete';
@@ -976,22 +1069,14 @@ const NotesModule = (() => {
         card.appendChild(texto);
         card.appendChild(footer);
 
-        // Alterna estado de revisão ao mudar o checkbox
-        checkbox.addEventListener('change', () => {
-            _toggleAnotacao(anotacao.id);
-        });
-
-        // Exclui ao clicar na lixeira
-        delBtn.addEventListener('click', () => {
-            _excluirAnotacao(anotacao.id);
-        });
+        checkbox.addEventListener('change', () => _toggleAnotacao(anotacao.id));
+        delBtn.addEventListener('click', () => _excluirAnotacao(anotacao.id));
 
         return card;
     }
 
-    /** Renderiza toda a grade de anotações do zero. */
-    function _render() {
-        const anotacoes = _getAnotacoes();
+    async function _render() {
+        const anotacoes = await _getAnotacoes();
         elNotesGrid.innerHTML = '';
 
         if (anotacoes.length === 0) {
@@ -1000,55 +1085,61 @@ const NotesModule = (() => {
         }
 
         elNotesEmpty.classList.add('hidden');
-        // Exibe as mais recentes primeiro
         [...anotacoes].reverse().forEach((a) => {
             elNotesGrid.appendChild(_criarCardDOM(a));
         });
     }
 
-    /** Adiciona uma nova anotação. */
-    function _adicionarAnotacao() {
+    async function _adicionarAnotacao() {
         const texto = elNoteInput.value.trim();
         if (!texto) return;
 
-        const anotacoes = _getAnotacoes();
-        anotacoes.push({ id: Date.now(), texto: texto, concluida: false });
-        _saveAnotacoes(anotacoes);
-
         elNoteInput.value = '';
         elNoteInput.focus();
-        _render();
+
+        try {
+            const anotacoes = [...await _getAnotacoes(), { id: Date.now(), texto: texto, concluida: false }];
+            await _saveAnotacoes(anotacoes);
+            await _render();
+        } catch (err) {
+            console.error('[NotesModule] Erro ao adicionar anotação:', err);
+            showToast('Erro ao salvar anotação na nuvem.', 'error');
+        }
     }
 
-    /** Alterna o estado de revisão de uma anotação pelo id. */
-    function _toggleAnotacao(id) {
-        const anotacoes = _getAnotacoes();
-        const idx = anotacoes.findIndex((a) => a.id === id);
-        if (idx === -1) return;
-        anotacoes[idx].concluida = !anotacoes[idx].concluida;
-        _saveAnotacoes(anotacoes);
-        _render();
+    async function _toggleAnotacao(id) {
+        try {
+            const anotacoes = (await _getAnotacoes()).map((a) =>
+                a.id === id ? { ...a, concluida: !a.concluida } : a
+            );
+            await _saveAnotacoes(anotacoes);
+            await _render();
+        } catch (err) {
+            console.error('[NotesModule] Erro ao atualizar anotação:', err);
+            showToast('Erro ao atualizar anotação na nuvem.', 'error');
+        }
     }
 
-    /** Remove uma anotação pelo id. */
-    function _excluirAnotacao(id) {
-        const anotacoes = _getAnotacoes().filter((a) => a.id !== id);
-        _saveAnotacoes(anotacoes);
-        _render();
+    async function _excluirAnotacao(id) {
+        try {
+            const anotacoes = (await _getAnotacoes()).filter((a) => a.id !== id);
+            await _saveAnotacoes(anotacoes);
+            await _render();
+        } catch (err) {
+            console.error('[NotesModule] Erro ao excluir anotação:', err);
+            showToast('Erro ao excluir anotação na nuvem.', 'error');
+        }
     }
 
     function init() {
         btnAddNote.addEventListener('click', _adicionarAnotacao);
-
-        // Adicionar com Ctrl+Enter no textarea
         elNoteInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && e.ctrlKey) _adicionarAnotacao();
         });
     }
 
-    /** Recarrega a grade (chamado pelo NavigationModule ao exibir a Tela 3). */
-    function render() {
-        _render();
+    async function render() {
+        await _render();
     }
 
     return { init, render };
@@ -1057,7 +1148,7 @@ const NotesModule = (() => {
 
 /* ==========================================================================
    7. HISTORYMODULE
-   Gerencia o histórico de sessões Pomodoro concluídas e o total de minutos.
+   Gerencia o histórico de sessões Pomodoro concluídas no Firestore.
    ========================================================================== */
 const HistoryModule = (() => {
 
@@ -1066,33 +1157,32 @@ const HistoryModule = (() => {
     const elHistoryTotal = document.getElementById('history-total');
     const btnClear       = document.getElementById('btn-clear-history');
 
-    /** Lê o histórico do usuário atual. */
-    function _getHistorico() {
+    async function _getHistorico() {
         const id = StorageModule.getCurrentUserId();
         if (!id) return [];
-        return StorageModule.getDadosUsuario(id).historicoEstudos || [];
+        const dados = await StorageModule.getDadosUsuario(id);
+        return dados.historicoEstudos || [];
     }
 
-    /** Persiste o histórico do usuário atual. */
-    function _saveHistorico(historico) {
+    async function _saveHistorico(historico) {
         const id = StorageModule.getCurrentUserId();
         if (!id) return;
-        const dados = StorageModule.getDadosUsuario(id);
-        dados.historicoEstudos = historico;
-        StorageModule.saveDadosUsuario(id, dados);
+        await StorageModule.updateCampoUsuario(id, 'historicoEstudos', historico);
     }
 
-    /** Registra uma sessão concluída no histórico e atualiza a tela. */
-    function addSession(sessaoEstudo) {
-        const historico = _getHistorico();
-        historico.push(sessaoEstudo);
-        _saveHistorico(historico);
-        _render();
+    async function addSession(sessaoEstudo) {
+        try {
+            const historico = [...await _getHistorico(), sessaoEstudo];
+            await _saveHistorico(historico);
+            await _render();
+        } catch (err) {
+            console.error('[HistoryModule] Erro ao salvar sessão:', err);
+            showToast('Erro ao salvar histórico na nuvem.', 'error');
+        }
     }
 
-    /** Renderiza o histórico de sessões e a soma de minutos estudados. */
-    function _render() {
-        const historico = _getHistorico();
+    async function _render() {
+        const historico = await _getHistorico();
         const totalMin = historico.reduce((acc, item) => acc + (Number(item.duracaoMinutos) || 0), 0);
 
         elHistoryTotal.textContent = `Total: ${totalMin} min`;
@@ -1135,11 +1225,15 @@ const HistoryModule = (() => {
         });
     }
 
-    /** Limpa todas as sessões registradas do usuário atual. */
-    function _limparHistorico() {
-        _saveHistorico([]);
-        _render();
-        showToast('Histórico de estudos limpo.', 'success');
+    async function _limparHistorico() {
+        try {
+            await _saveHistorico([]);
+            await _render();
+            showToast('Histórico de estudos limpo.', 'success');
+        } catch (err) {
+            console.error('[HistoryModule] Erro ao limpar histórico:', err);
+            showToast('Erro ao limpar histórico na nuvem.', 'error');
+        }
     }
 
     function init() {
@@ -1148,8 +1242,8 @@ const HistoryModule = (() => {
         }
     }
 
-    function render() {
-        _render();
+    async function render() {
+        await _render();
     }
 
     return { init, render, addSession };
@@ -1157,139 +1251,21 @@ const HistoryModule = (() => {
 
 
 /* ==========================================================================
-   8. BACKUPMODULE
-   Exporta e importa backup JSON com tarefas, anotações e histórico do usuário.
+   8. INICIALIZAÇÃO DA APLICAÇÃO
+   Verifica sessão ativa e carrega os dados diretamente do Firestore.
    ========================================================================== */
-const BackupModule = (() => {
-
-    const btnExport   = document.getElementById('btn-export-data');
-    const btnImport   = document.getElementById('btn-import-data');
-    const inputImport = document.getElementById('input-import-backup');
-
-    /** Exporta os dados acadêmicos do usuário logado em arquivo .json. */
-    function _exportar() {
-        const sessao = StorageModule.getSessao();
-        if (!sessao || !sessao.id) return;
-
-        const dados = StorageModule.getDadosUsuario(sessao.id);
-        const payload = {
-            versao:      '1.1',
-            exportadoEm: new Date().toISOString(),
-            usuario:     sessao.usuario,
-            dados: {
-                tarefas:          dados.tarefas,
-                anotacoes:        dados.anotacoes,
-                historicoEstudos: dados.historicoEstudos,
-            },
-        };
-
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-        const url  = URL.createObjectURL(blob);
-        const dataHoje = new Date().toISOString().slice(0, 10);
-
-        const link = document.createElement('a');
-        link.href     = url;
-        link.download = `organizador-backup-${sessao.usuario}-${dataHoje}.json`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-
-        showToast('Backup exportado com sucesso!', 'success');
-    }
-
-    /** Lê um arquivo .json e restaura tarefas, anotações e histórico no localStorage. */
-    function _importarArquivo(event) {
-        const file = event.target.files && event.target.files[0];
-        if (!file) return;
-
-        const id = StorageModule.getCurrentUserId();
-        if (!id) {
-            inputImport.value = '';
-            return;
-        }
-
-        const reader = new FileReader();
-        reader.onload = () => {
-            try {
-                const parsed  = JSON.parse(reader.result);
-                const origem  = (parsed && typeof parsed === 'object' && parsed.dados) ? parsed.dados : parsed;
-
-                const temEstruturaValida =
-                    origem &&
-                    typeof origem === 'object' &&
-                    (Array.isArray(origem.tarefas) ||
-                     Array.isArray(origem.anotacoes) ||
-                     Array.isArray(origem.historicoEstudos));
-
-                if (!temEstruturaValida) {
-                    showToast('Arquivo de backup inválido.', 'error');
-                    return;
-                }
-
-                const atuais = StorageModule.getDadosUsuario(id);
-                const atualizados = {
-                    tarefas:          Array.isArray(origem.tarefas) ? origem.tarefas : atuais.tarefas,
-                    anotacoes:        Array.isArray(origem.anotacoes) ? origem.anotacoes : atuais.anotacoes,
-                    historicoEstudos: Array.isArray(origem.historicoEstudos) ? origem.historicoEstudos : atuais.historicoEstudos,
-                    pomodoro:         atuais.pomodoro,
-                };
-
-                StorageModule.saveDadosUsuario(id, atualizados);
-
-                if (typeof TasksModule !== 'undefined') TasksModule.render();
-                if (typeof NotesModule !== 'undefined') NotesModule.render();
-                HistoryModule.render();
-
-                showToast('Dados restaurados com sucesso!', 'success');
-            } catch {
-                showToast('Erro ao ler o arquivo JSON de backup.', 'error');
-            } finally {
-                inputImport.value = '';
-            }
-        };
-        reader.onerror = () => {
-            showToast('Não foi possível abrir o arquivo selecionado.', 'error');
-            inputImport.value = '';
-        };
-        reader.readAsText(file);
-    }
-
-    function init() {
-        if (btnExport) {
-            btnExport.addEventListener('click', _exportar);
-        }
-        if (btnImport && inputImport) {
-            btnImport.addEventListener('click', () => inputImport.click());
-            inputImport.addEventListener('change', _importarArquivo);
-        }
-    }
-
-    return { init };
-})();
-
-
-/* ==========================================================================
-   9. INICIALIZAÇÃO DA APLICAÇÃO
-   Verifica sessão ativa no localStorage e decide qual tela exibir.
-   ========================================================================== */
-(function initApp() {
-    // Registra os listeners de cada módulo
+(async function initApp() {
     NavigationModule.init();
     AuthModule.init();
     PomodoroModule.init();
     TasksModule.init();
     HistoryModule.init();
     NotesModule.init();
-    BackupModule.init();
 
-    // Verifica se há uma sessão ativa salva
     const sessao = StorageModule.getSessao();
-    if (sessao && sessao.usuario) {
-        // Usuário já estava logado → vai direto para a tela de tarefas
-        NavigationModule.goToApp(sessao.usuario);
+    if (sessao && sessao.usuario && sessao.id) {
+        await NavigationModule.goToApp(sessao.usuario);
     } else {
-        // Sem sessão → exibe a tela de autenticação
         NavigationModule.goToAuth();
     }
 })();
