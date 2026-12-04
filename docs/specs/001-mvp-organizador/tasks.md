@@ -22,3 +22,10 @@
 ## Etapa 5: Acabamento, Responsividade e Entrega Final
 - [x] **Tarefa 5.1:** Revisar responsividade no celular/tablet e executar todos os testes do Apêndice A da documentação.
 - [x] **Tarefa 5.2:** Fazer o commit final e enviar todo o projeto pronto para o GitHub.
+
+## Etapa 6: Evolução v1.1 — Melhorias de Uso Real
+- [x] **Tarefa 6.1 (Documentação SDD v1.1):** Atualizar `spec.md`, `plan.md` (incluindo arquitetura para futura migração em nuvem Firebase/Supabase) e `tasks.md`.
+- [x] **Tarefa 6.2 (Tela 1 — Primeiro Acesso):** Adicionar bloco destacado de primeiro acesso com botão **CRIAR MINHA CONTA AGORA** no `#form-login` e mensagem específica para conta não encontrada no `AuthModule`.
+- [x] **Tarefa 6.3 (Pomodoro Timestamp Real):** Persistir `inicioTimestamp`, `fimPrevistoTimestamp` e `rodando` no `localStorage`, calcular tempo restante pela diferença real, sincronizar via `visibilitychange` e restaurar após `F5`.
+- [x] **Tarefa 6.4 (Histórico de Estudos):** Salvar sessões concluídas em `historicoEstudos` (`id`, `data`, `horaInicio`, `horaFim`, `duracaoMinutos`) e implementar o card `HISTÓRICO DE ESTUDOS` com total de minutos e opção de limpar na `#view-tarefas`.
+- [x] **Tarefa 6.5 (Backup Exportar/Importar JSON):** Adicionar botões discretos de **Exportar Dados** e **Importar Dados** no menu inferior e implementar `BackupModule` no `js/app.js`.

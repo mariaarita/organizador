@@ -1,15 +1,32 @@
 /* ==========================================================================
    ORGANIZADOR DE ESTUDOS E TAREFAS ESCOLAR
-   js/app.js — Lógica da Aplicação (Vanilla JS ES6+)
-   Tarefa 2.2: StorageModule, AuthModule e NavigationModule
-   Tarefa 3.2: PomodoroModule e TasksModule
+   js/app.js — Lógica da Aplicação (Vanilla JS ES6+) — Versão 1.1
+   Módulos: StorageModule, AuthModule, NavigationModule, PomodoroModule,
+            TasksModule, HistoryModule, NotesModule e BackupModule
    ========================================================================== */
 
 'use strict';
 
+/** Exibe um toast discreto na tela para feedbacks de backup e histórico. */
+const showToast = (() => {
+    let _timer = null;
+    return function (mensagem, tipo = 'success') {
+        const elToast = document.getElementById('app-toast');
+        if (!elToast) return;
+        clearTimeout(_timer);
+        elToast.textContent = mensagem;
+        elToast.className = `app-toast toast-${tipo}`;
+        elToast.classList.remove('hidden');
+        _timer = setTimeout(() => {
+            elToast.classList.add('hidden');
+        }, 3500);
+    };
+})();
+
 /* ==========================================================================
    1. STORAGEMODULE
-   Responsável por toda leitura e gravação de dados no localStorage
+   Responsável por toda leitura e gravação de dados no localStorage.
+   Interface isolada (Adapter/Repository) pronta para migração em nuvem.
    ========================================================================== */
 const StorageModule = (() => {
     const KEYS = {
@@ -54,17 +71,29 @@ const StorageModule = (() => {
         return _get(KEYS.SESSAO);
     }
 
+    /** Retorna o ID do usuário autenticado na sessão atual (ou null). */
+    function getCurrentUserId() {
+        const sessao = getSessao();
+        return sessao ? sessao.id : null;
+    }
+
     /** Define a sessão ativa (passar null para encerrar). */
     function setSessao(sessao) {
         _set(KEYS.SESSAO, sessao);
     }
 
     /**
-     * Retorna os dados acadêmicos do usuário logado.
-     * Estrutura padrão: { tarefas: [], anotacoes: [] }
+     * Retorna os dados acadêmicos do usuário logado com defaults garantidos.
+     * Estrutura: { tarefas: [], anotacoes: [], historicoEstudos: [], pomodoro: null }
      */
     function getDadosUsuario(id) {
-        return _get(KEYS.DADOS(id)) || { tarefas: [], anotacoes: [] };
+        const raw = _get(KEYS.DADOS(id)) || {};
+        return {
+            tarefas:          Array.isArray(raw.tarefas) ? raw.tarefas : [],
+            anotacoes:        Array.isArray(raw.anotacoes) ? raw.anotacoes : [],
+            historicoEstudos: Array.isArray(raw.historicoEstudos) ? raw.historicoEstudos : [],
+            pomodoro:         raw.pomodoro || null,
+        };
     }
 
     /** Persiste os dados acadêmicos do usuário. */
@@ -76,6 +105,7 @@ const StorageModule = (() => {
         getUsuarios,
         saveUsuarios,
         getSessao,
+        getCurrentUserId,
         setSessao,
         getDadosUsuario,
         saveDadosUsuario,
@@ -106,11 +136,12 @@ const AuthModule = (() => {
     const inpResetId       = document.getElementById('reset-identificador');
     const inpResetSenha    = document.getElementById('reset-nova-senha');
 
-    // Links de navegação entre formulários
-    const linkShowRegister      = document.getElementById('link-show-register');
-    const linkForgotPassword    = document.getElementById('link-forgot-password');
-    const linkBackLoginFromReg  = document.getElementById('link-back-login-from-reg');
-    const linkBackLoginFromReset= document.getElementById('link-back-login-from-reset');
+    // Links e botões de navegação entre formulários
+    const linkShowRegister        = document.getElementById('link-show-register');
+    const btnFirstAccessRegister  = document.getElementById('btn-first-access-register');
+    const linkForgotPassword      = document.getElementById('link-forgot-password');
+    const linkBackLoginFromReg    = document.getElementById('link-back-login-from-reg');
+    const linkBackLoginFromReset  = document.getElementById('link-back-login-from-reset');
 
     // Botão de logout no cabeçalho
     const btnLogout = document.getElementById('btn-logout');
@@ -174,22 +205,29 @@ const AuthModule = (() => {
         }
 
         const usuarios = StorageModule.getUsuarios();
-        const encontrado = usuarios.find(
+        const contaExistente = usuarios.find(
             (u) =>
-                (u.usuario.toLowerCase() === identificador.toLowerCase() ||
-                 (u.email && u.email.toLowerCase() === identificador.toLowerCase())) &&
-                u.senha === senha
+                u.usuario.toLowerCase() === identificador.toLowerCase() ||
+                (u.email && u.email.toLowerCase() === identificador.toLowerCase())
         );
 
-        if (!encontrado) {
+        if (!contaExistente) {
+            _showFeedback(
+                'Conta não encontrada. Se este é o seu primeiro acesso, clique em Criar Minha Conta Agora.',
+                'error'
+            );
+            return;
+        }
+
+        if (contaExistente.senha !== senha) {
             _showFeedback('Usuário/e-mail ou senha incorretos. Tente novamente.', 'error');
             return;
         }
 
         // Sessão salva e troca para a tela principal
-        StorageModule.setSessao({ id: encontrado.id, usuario: encontrado.usuario });
+        StorageModule.setSessao({ id: contaExistente.id, usuario: contaExistente.usuario });
         _resetForm(formLogin);
-        NavigationModule.goToApp(encontrado.usuario);
+        NavigationModule.goToApp(contaExistente.usuario);
     }
 
     /** Processa o submit do formulário de cadastro. */
@@ -279,6 +317,9 @@ const AuthModule = (() => {
 
     /** Encerra a sessão e retorna à tela de autenticação. */
     function _handleLogout() {
+        if (typeof PomodoroModule !== 'undefined') {
+            PomodoroModule.stopLoop();
+        }
         StorageModule.setSessao(null);
         NavigationModule.goToAuth();
     }
@@ -292,10 +333,14 @@ const AuthModule = (() => {
         formReset.addEventListener('submit', _handleReset);
 
         // Navegação entre formulários
-        linkShowRegister.addEventListener('click', () => {
+        const abrirCadastro = () => {
             _resetForm(formLogin);
             _showForm('register');
-        });
+        };
+        linkShowRegister.addEventListener('click', abrirCadastro);
+        if (btnFirstAccessRegister) {
+            btnFirstAccessRegister.addEventListener('click', abrirCadastro);
+        }
         linkForgotPassword.addEventListener('click', () => {
             _resetForm(formLogin);
             _showForm('reset');
@@ -376,8 +421,9 @@ const NavigationModule = (() => {
 
         if (viewName === 'tarefas') {
             viewTarefas.classList.remove('hidden');
-            // Renderiza as tarefas do usuário atual ao exibir a tela
+            // Renderiza as tarefas e o histórico do usuário atual ao exibir a tela
             if (typeof TasksModule !== 'undefined') TasksModule.render();
+            if (typeof HistoryModule !== 'undefined') HistoryModule.render();
         } else if (viewName === 'anotacoes') {
             viewAnotacoes.classList.remove('hidden');
             // Renderiza as anotações do usuário atual ao exibir a tela
@@ -393,6 +439,7 @@ const NavigationModule = (() => {
      */
     function goToApp(nomeUsuario) {
         headerUser.textContent = `Olá, ${nomeUsuario}`;
+        if (typeof PomodoroModule !== 'undefined') PomodoroModule.restore();
         showView('tarefas');
     }
 
@@ -416,16 +463,20 @@ const NavigationModule = (() => {
 
 /* ==========================================================================
    4. POMODOROMODULE
-   Controla o temporizador de 25 minutos: contagem regressiva, pausa,
-   reinício e alerta visual ao zerar.
+   Controla o temporizador de 25 minutos baseado em timestamp real:
+   persiste estado no localStorage, recalcula via visibilitychange e
+   restaura sessões em andamento após F5.
    ========================================================================== */
 const PomodoroModule = (() => {
 
     const TOTAL_SEGUNDOS = 25 * 60; // 1500 s = 25:00
 
-    let _segundosRestantes = TOTAL_SEGUNDOS;
-    let _intervalo         = null;
-    let _rodando           = false;
+    let _segundosRestantes    = TOTAL_SEGUNDOS;
+    let _intervalo            = null;
+    let _rodando              = false;
+    let _inicioTimestamp      = null;
+    let _fimPrevistoTimestamp = null;
+    let _cicloInicioTimestamp = null;
 
     // Referências ao DOM
     const elDisplay   = document.getElementById('pomodoro-display');
@@ -439,6 +490,23 @@ const PomodoroModule = (() => {
         const m = Math.floor(seg / 60).toString().padStart(2, '0');
         const s = (seg % 60).toString().padStart(2, '0');
         return `${m}:${s}`;
+    }
+
+    /** Formata timestamp em data "DD/MM/AAAA". */
+    function _formatarData(ts) {
+        const d = new Date(ts);
+        const dia = String(d.getDate()).padStart(2, '0');
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const ano = d.getFullYear();
+        return `${dia}/${mes}/${ano}`;
+    }
+
+    /** Formata timestamp em hora "HH:MM". */
+    function _formatarHora(ts) {
+        const d = new Date(ts);
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        return `${hh}:${mm}`;
     }
 
     /** Atualiza o visor com o tempo atual. */
@@ -460,68 +528,210 @@ const PomodoroModule = (() => {
 
     /** Atualiza os estados disabled dos botões. */
     function _atualizarBotoes() {
-        btnStart.disabled = _rodando;
+        btnStart.disabled = _rodando || _segundosRestantes <= 0;
         btnPause.disabled = !_rodando;
     }
 
-    /** Para o intervalo sem alterar estado de _rodando. */
+    /** Para o intervalo sem alterar estado persistido. */
     function _pararIntervalo() {
         clearInterval(_intervalo);
         _intervalo = null;
     }
 
-    /** Tick do cronômetro: decrementa 1 segundo por ciclo. */
-    function _tick() {
-        if (_segundosRestantes <= 0) {
-            _pararIntervalo();
-            _rodando = false;
-            _atualizarBotoes();
-            _marcarConcluido();
-            return;
+    /** Salva o estado atual do Pomodoro no localStorage do usuário logado. */
+    function _salvarEstado() {
+        const id = StorageModule.getCurrentUserId();
+        if (!id) return;
+        const dados = StorageModule.getDadosUsuario(id);
+        dados.pomodoro = {
+            rodando:              _rodando,
+            segundosRestantes:    _segundosRestantes,
+            inicioTimestamp:      _inicioTimestamp,
+            fimPrevistoTimestamp: _fimPrevistoTimestamp,
+            cicloInicioTimestamp: _cicloInicioTimestamp,
+        };
+        StorageModule.saveDadosUsuario(id, dados);
+    }
+
+    /** Conclui o ciclo Pomodoro, registra no histórico e atualiza o estado. */
+    function _concluirCiclo(fimTs) {
+        _pararIntervalo();
+        _rodando = false;
+        _segundosRestantes = 0;
+
+        const fimReal   = fimTs || Date.now();
+        const inicioRef = _cicloInicioTimestamp || _inicioTimestamp || (fimReal - TOTAL_SEGUNDOS * 1000);
+        const duracaoMinutos = Math.max(1, Math.round(TOTAL_SEGUNDOS / 60));
+
+        if (typeof HistoryModule !== 'undefined') {
+            HistoryModule.addSession({
+                id:             fimReal,
+                data:           _formatarData(fimReal),
+                horaInicio:     _formatarHora(inicioRef),
+                horaFim:        _formatarHora(fimReal),
+                duracaoMinutos: duracaoMinutos,
+            });
         }
-        _segundosRestantes -= 1;
+
+        _inicioTimestamp      = null;
+        _fimPrevistoTimestamp = null;
+        _cicloInicioTimestamp = null;
+
+        _salvarEstado();
         _atualizarDisplay();
-    }
-
-    /** Inicia ou retoma a contagem. */
-    function _iniciar() {
-        if (_rodando) return;
-        // Não reinicia se já zerou — usuário deve usar REINICIAR
-        if (_segundosRestantes <= 0) return;
-        _limparConcluido();
-        _rodando = true;
         _atualizarBotoes();
-        _intervalo = setInterval(_tick, 1000);
+        _marcarConcluido();
     }
 
-    /** Pausa a contagem (congela o visor). */
+    /** Recalcula o tempo restante pela diferença real do relógio. */
+    function _sincronizarPorTimestamp() {
+        if (!_rodando || !_fimPrevistoTimestamp) return;
+        const restante = Math.max(0, Math.ceil((_fimPrevistoTimestamp - Date.now()) / 1000));
+        _segundosRestantes = restante;
+        _atualizarDisplay();
+
+        if (restante <= 0) {
+            _concluirCiclo(_fimPrevistoTimestamp);
+        }
+    }
+
+    /** Inicia o loop de atualização do visor. */
+    function _iniciarLoop() {
+        _pararIntervalo();
+        _intervalo = setInterval(_sincronizarPorTimestamp, 500);
+    }
+
+    /** Inicia ou retoma a contagem salvando timestamps reais no localStorage. */
+    function _iniciar() {
+        if (_rodando || _segundosRestantes <= 0) return;
+
+        const agora = Date.now();
+        if (!_cicloInicioTimestamp) {
+            _cicloInicioTimestamp = agora;
+        }
+        _inicioTimestamp      = agora;
+        _fimPrevistoTimestamp = agora + _segundosRestantes * 1000;
+        _rodando              = true;
+
+        _limparConcluido();
+        _atualizarBotoes();
+        _salvarEstado();
+        _iniciarLoop();
+    }
+
+    /** Pausa a contagem (congela o tempo restante calculado via timestamp). */
     function _pausar() {
         if (!_rodando) return;
+
+        if (_fimPrevistoTimestamp) {
+            const restante = Math.max(0, Math.ceil((_fimPrevistoTimestamp - Date.now()) / 1000));
+            if (restante <= 0) {
+                _concluirCiclo(_fimPrevistoTimestamp);
+                return;
+            }
+            _segundosRestantes = restante;
+        }
+
         _pararIntervalo();
-        _rodando = false;
+        _rodando              = false;
+        _inicioTimestamp      = null;
+        _fimPrevistoTimestamp = null;
+
+        _salvarEstado();
+        _atualizarDisplay();
         _atualizarBotoes();
     }
 
-    /** Reinicia: para a contagem e volta para 25:00. */
+    /** Reinicia: para a contagem, limpa timestamps e volta para 25:00. */
     function _reiniciar() {
         _pararIntervalo();
-        _rodando = false;
-        _segundosRestantes = TOTAL_SEGUNDOS;
+        _rodando              = false;
+        _segundosRestantes    = TOTAL_SEGUNDOS;
+        _inicioTimestamp      = null;
+        _fimPrevistoTimestamp = null;
+        _cicloInicioTimestamp = null;
+
         _limparConcluido();
+        _salvarEstado();
         _atualizarDisplay();
         _atualizarBotoes();
+    }
+
+    /** Restaura o estado do Pomodoro salvo para o usuário logado (após F5 ou login). */
+    function restore() {
+        _pararIntervalo();
+        const id = StorageModule.getCurrentUserId();
+        const saved = id ? StorageModule.getDadosUsuario(id).pomodoro : null;
+
+        if (!saved) {
+            _rodando              = false;
+            _segundosRestantes    = TOTAL_SEGUNDOS;
+            _inicioTimestamp      = null;
+            _fimPrevistoTimestamp = null;
+            _cicloInicioTimestamp = null;
+            _limparConcluido();
+            _atualizarDisplay();
+            _atualizarBotoes();
+            return;
+        }
+
+        if (saved.rodando && saved.fimPrevistoTimestamp) {
+            _inicioTimestamp      = saved.inicioTimestamp;
+            _fimPrevistoTimestamp = saved.fimPrevistoTimestamp;
+            _cicloInicioTimestamp = saved.cicloInicioTimestamp || saved.inicioTimestamp;
+
+            const restante = Math.max(0, Math.ceil((_fimPrevistoTimestamp - Date.now()) / 1000));
+            if (restante > 0) {
+                _rodando           = true;
+                _segundosRestantes = restante;
+                _limparConcluido();
+                _atualizarDisplay();
+                _atualizarBotoes();
+                _iniciarLoop();
+            } else {
+                _concluirCiclo(_fimPrevistoTimestamp);
+            }
+            return;
+        }
+
+        _rodando              = false;
+        _segundosRestantes    = typeof saved.segundosRestantes === 'number' ? saved.segundosRestantes : TOTAL_SEGUNDOS;
+        _inicioTimestamp      = null;
+        _fimPrevistoTimestamp = null;
+        _cicloInicioTimestamp = saved.cicloInicioTimestamp || null;
+
+        if (_segundosRestantes === 0) {
+            _marcarConcluido();
+        } else {
+            _limparConcluido();
+        }
+        _atualizarDisplay();
+        _atualizarBotoes();
+    }
+
+    /** Interrompe apenas o loop em memória (usado no logout sem apagar estado salvo). */
+    function stopLoop() {
+        _pararIntervalo();
+        _rodando = false;
     }
 
     function init() {
         btnStart.addEventListener('click', _iniciar);
         btnPause.addEventListener('click', _pausar);
         btnReset.addEventListener('click', _reiniciar);
-        // Estado inicial
+
+        // Recalcula imediatamente quando o usuário volta para a aba/desbloqueia o celular
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                _sincronizarPorTimestamp();
+            }
+        });
+
         _atualizarDisplay();
         _atualizarBotoes();
     }
 
-    return { init };
+    return { init, restore, stopLoop };
 })();
 
 
@@ -537,15 +747,9 @@ const TasksModule = (() => {
     const elTaskList   = document.getElementById('task-list');
     const elTaskEmpty  = document.getElementById('task-empty');
 
-    /** Retorna o id do usuário da sessão ativa. */
-    function _getUserId() {
-        const sessao = StorageModule.getSessao();
-        return sessao ? sessao.id : null;
-    }
-
     /** Lê a lista de tarefas do usuário atual do localStorage. */
     function _getTarefas() {
-        const id = _getUserId();
+        const id = StorageModule.getCurrentUserId();
         if (!id) return [];
         const dados = StorageModule.getDadosUsuario(id);
         return dados.tarefas || [];
@@ -553,7 +757,7 @@ const TasksModule = (() => {
 
     /** Persiste o array de tarefas do usuário atual. */
     function _saveTarefas(tarefas) {
-        const id = _getUserId();
+        const id = StorageModule.getCurrentUserId();
         if (!id) return;
         const dados = StorageModule.getDadosUsuario(id);
         dados.tarefas = tarefas;
@@ -700,15 +904,9 @@ const NotesModule = (() => {
     const elNotesGrid  = document.getElementById('notes-grid');
     const elNotesEmpty = document.getElementById('notes-empty');
 
-    /** Retorna o id do usuário da sessão ativa. */
-    function _getUserId() {
-        const sessao = StorageModule.getSessao();
-        return sessao ? sessao.id : null;
-    }
-
     /** Lê a lista de anotações do usuário atual do localStorage. */
     function _getAnotacoes() {
-        const id = _getUserId();
+        const id = StorageModule.getCurrentUserId();
         if (!id) return [];
         const dados = StorageModule.getDadosUsuario(id);
         return dados.anotacoes || [];
@@ -716,7 +914,7 @@ const NotesModule = (() => {
 
     /** Persiste o array de anotações do usuário atual. */
     function _saveAnotacoes(anotacoes) {
-        const id = _getUserId();
+        const id = StorageModule.getCurrentUserId();
         if (!id) return;
         const dados = StorageModule.getDadosUsuario(id);
         dados.anotacoes = anotacoes;
@@ -858,7 +1056,221 @@ const NotesModule = (() => {
 
 
 /* ==========================================================================
-   7. INICIALIZAÇÃO DA APLICAÇÃO
+   7. HISTORYMODULE
+   Gerencia o histórico de sessões Pomodoro concluídas e o total de minutos.
+   ========================================================================== */
+const HistoryModule = (() => {
+
+    const elHistoryList  = document.getElementById('history-list');
+    const elHistoryEmpty = document.getElementById('history-empty');
+    const elHistoryTotal = document.getElementById('history-total');
+    const btnClear       = document.getElementById('btn-clear-history');
+
+    /** Lê o histórico do usuário atual. */
+    function _getHistorico() {
+        const id = StorageModule.getCurrentUserId();
+        if (!id) return [];
+        return StorageModule.getDadosUsuario(id).historicoEstudos || [];
+    }
+
+    /** Persiste o histórico do usuário atual. */
+    function _saveHistorico(historico) {
+        const id = StorageModule.getCurrentUserId();
+        if (!id) return;
+        const dados = StorageModule.getDadosUsuario(id);
+        dados.historicoEstudos = historico;
+        StorageModule.saveDadosUsuario(id, dados);
+    }
+
+    /** Registra uma sessão concluída no histórico e atualiza a tela. */
+    function addSession(sessaoEstudo) {
+        const historico = _getHistorico();
+        historico.push(sessaoEstudo);
+        _saveHistorico(historico);
+        _render();
+    }
+
+    /** Renderiza o histórico de sessões e a soma de minutos estudados. */
+    function _render() {
+        const historico = _getHistorico();
+        const totalMin = historico.reduce((acc, item) => acc + (Number(item.duracaoMinutos) || 0), 0);
+
+        elHistoryTotal.textContent = `Total: ${totalMin} min`;
+        elHistoryList.innerHTML = '';
+
+        if (historico.length === 0) {
+            elHistoryEmpty.classList.remove('hidden');
+            btnClear.classList.add('hidden');
+            return;
+        }
+
+        elHistoryEmpty.classList.add('hidden');
+        btnClear.classList.remove('hidden');
+
+        [...historico].reverse().forEach((item) => {
+            const li = document.createElement('li');
+            li.className = 'history-item';
+
+            const info = document.createElement('div');
+            info.className = 'history-item-info';
+
+            const dateSpan = document.createElement('span');
+            dateSpan.className = 'history-date';
+            dateSpan.textContent = item.data;
+
+            const timeSpan = document.createElement('span');
+            timeSpan.className = 'history-time';
+            timeSpan.textContent = `${item.horaInicio} – ${item.horaFim}`;
+
+            info.appendChild(dateSpan);
+            info.appendChild(timeSpan);
+
+            const durSpan = document.createElement('span');
+            durSpan.className = 'history-duration';
+            durSpan.textContent = `${item.duracaoMinutos} min`;
+
+            li.appendChild(info);
+            li.appendChild(durSpan);
+            elHistoryList.appendChild(li);
+        });
+    }
+
+    /** Limpa todas as sessões registradas do usuário atual. */
+    function _limparHistorico() {
+        _saveHistorico([]);
+        _render();
+        showToast('Histórico de estudos limpo.', 'success');
+    }
+
+    function init() {
+        if (btnClear) {
+            btnClear.addEventListener('click', _limparHistorico);
+        }
+    }
+
+    function render() {
+        _render();
+    }
+
+    return { init, render, addSession };
+})();
+
+
+/* ==========================================================================
+   8. BACKUPMODULE
+   Exporta e importa backup JSON com tarefas, anotações e histórico do usuário.
+   ========================================================================== */
+const BackupModule = (() => {
+
+    const btnExport   = document.getElementById('btn-export-data');
+    const btnImport   = document.getElementById('btn-import-data');
+    const inputImport = document.getElementById('input-import-backup');
+
+    /** Exporta os dados acadêmicos do usuário logado em arquivo .json. */
+    function _exportar() {
+        const sessao = StorageModule.getSessao();
+        if (!sessao || !sessao.id) return;
+
+        const dados = StorageModule.getDadosUsuario(sessao.id);
+        const payload = {
+            versao:      '1.1',
+            exportadoEm: new Date().toISOString(),
+            usuario:     sessao.usuario,
+            dados: {
+                tarefas:          dados.tarefas,
+                anotacoes:        dados.anotacoes,
+                historicoEstudos: dados.historicoEstudos,
+            },
+        };
+
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url  = URL.createObjectURL(blob);
+        const dataHoje = new Date().toISOString().slice(0, 10);
+
+        const link = document.createElement('a');
+        link.href     = url;
+        link.download = `organizador-backup-${sessao.usuario}-${dataHoje}.json`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+
+        showToast('Backup exportado com sucesso!', 'success');
+    }
+
+    /** Lê um arquivo .json e restaura tarefas, anotações e histórico no localStorage. */
+    function _importarArquivo(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+
+        const id = StorageModule.getCurrentUserId();
+        if (!id) {
+            inputImport.value = '';
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            try {
+                const parsed  = JSON.parse(reader.result);
+                const origem  = (parsed && typeof parsed === 'object' && parsed.dados) ? parsed.dados : parsed;
+
+                const temEstruturaValida =
+                    origem &&
+                    typeof origem === 'object' &&
+                    (Array.isArray(origem.tarefas) ||
+                     Array.isArray(origem.anotacoes) ||
+                     Array.isArray(origem.historicoEstudos));
+
+                if (!temEstruturaValida) {
+                    showToast('Arquivo de backup inválido.', 'error');
+                    return;
+                }
+
+                const atuais = StorageModule.getDadosUsuario(id);
+                const atualizados = {
+                    tarefas:          Array.isArray(origem.tarefas) ? origem.tarefas : atuais.tarefas,
+                    anotacoes:        Array.isArray(origem.anotacoes) ? origem.anotacoes : atuais.anotacoes,
+                    historicoEstudos: Array.isArray(origem.historicoEstudos) ? origem.historicoEstudos : atuais.historicoEstudos,
+                    pomodoro:         atuais.pomodoro,
+                };
+
+                StorageModule.saveDadosUsuario(id, atualizados);
+
+                if (typeof TasksModule !== 'undefined') TasksModule.render();
+                if (typeof NotesModule !== 'undefined') NotesModule.render();
+                HistoryModule.render();
+
+                showToast('Dados restaurados com sucesso!', 'success');
+            } catch {
+                showToast('Erro ao ler o arquivo JSON de backup.', 'error');
+            } finally {
+                inputImport.value = '';
+            }
+        };
+        reader.onerror = () => {
+            showToast('Não foi possível abrir o arquivo selecionado.', 'error');
+            inputImport.value = '';
+        };
+        reader.readAsText(file);
+    }
+
+    function init() {
+        if (btnExport) {
+            btnExport.addEventListener('click', _exportar);
+        }
+        if (btnImport && inputImport) {
+            btnImport.addEventListener('click', () => inputImport.click());
+            inputImport.addEventListener('change', _importarArquivo);
+        }
+    }
+
+    return { init };
+})();
+
+
+/* ==========================================================================
+   9. INICIALIZAÇÃO DA APLICAÇÃO
    Verifica sessão ativa no localStorage e decide qual tela exibir.
    ========================================================================== */
 (function initApp() {
@@ -867,7 +1279,9 @@ const NotesModule = (() => {
     AuthModule.init();
     PomodoroModule.init();
     TasksModule.init();
+    HistoryModule.init();
     NotesModule.init();
+    BackupModule.init();
 
     // Verifica se há uma sessão ativa salva
     const sessao = StorageModule.getSessao();

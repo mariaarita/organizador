@@ -93,6 +93,11 @@
                             <button type="button" id="link-show-register" class="link-btn link-btn-bold">Criar Nova
                                 Conta</button>
                         </div>
+
+                        <div class="first-access-box">
+                            <p class="first-access-text">Primeiro acesso? Você precisa criar uma conta antes de entrar.</p>
+                            <button type="button" id="btn-first-access-register" class="btn btn-secondary btn-full btn-first-access">CRIAR MINHA CONTA AGORA</button>
+                        </div>
                     </form>
 
                     <!-- Formulário 2: Criar Nova Conta -->
@@ -200,6 +205,19 @@
                 </article>
 
             </div>
+
+            <!-- Card Inferior: Histórico de Sessões de Estudo -->
+            <article class="card card-history" aria-label="Histórico de Estudos">
+                <div class="history-header">
+                    <h2 class="history-title">HISTÓRICO DE ESTUDOS</h2>
+                    <div class="history-actions">
+                        <span id="history-total" class="history-total">Total: 0 min</span>
+                        <button type="button" id="btn-clear-history" class="btn-clear-history hidden">Limpar Histórico</button>
+                    </div>
+                </div>
+                <ul id="history-list" class="history-list" aria-label="Sessões concluídas"></ul>
+                <p id="history-empty" class="history-empty">Nenhuma sessão Pomodoro concluída ainda.</p>
+            </article>
         </section>
 
         <!-- Tela 3: Bloco de Anotações em Cards -->
@@ -233,6 +251,12 @@
 
     <!-- Menu inferior padronizado exibido após o login (Telas 2 e 3) -->
     <nav id="app-bottom-nav" class="bottom-nav hidden" aria-label="Navegação principal">
+        <div class="bottom-nav-backup">
+            <button type="button" id="btn-export-data" class="btn-backup" title="Baixar backup em JSON">Exportar Dados</button>
+            <button type="button" id="btn-import-data" class="btn-backup" title="Restaurar backup de um arquivo JSON">Importar Dados</button>
+            <input type="file" id="input-import-backup" accept=".json,application/json" class="hidden">
+        </div>
+
         <div class="bottom-nav-tabs">
             <button type="button" class="nav-tab active" data-view="tarefas">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -258,6 +282,9 @@
 
         <span class="storage-notice">Dados salvos localmente via localStorage</span>
     </nav>
+
+    <!-- Notificação discreta para feedback de ações (backup / histórico) -->
+    <div id="app-toast" class="app-toast hidden" role="status" aria-live="polite"></div>
 
     <script src="js/app.js"></script>
 </body>

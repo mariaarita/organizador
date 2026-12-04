@@ -233,6 +233,33 @@ body {
     z-index: 100;
 }
 
+.bottom-nav-backup {
+    grid-column: 1;
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-backup {
+    background-color: var(--bg-card);
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s, background-color 0.2s;
+    white-space: nowrap;
+}
+
+.btn-backup:hover {
+    color: var(--primary);
+    border-color: var(--primary);
+    background-color: #F0F7FF;
+}
+
 .bottom-nav-tabs {
     grid-column: 2;
     display: flex;
@@ -406,6 +433,39 @@ body {
     font-weight: 400;
     color: var(--text-muted);
     font-size: 0.85em;
+}
+
+/* Bloco destacado de Primeiro Acesso no Login */
+.first-access-box {
+    margin-top: 20px;
+    padding: 14px 16px;
+    background-color: #F0F7FF;
+    border: 1px solid #BDD4E7;
+    border-radius: var(--radius-btn);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.first-access-text {
+    font-size: 0.86rem;
+    color: var(--text-main);
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.btn-first-access {
+    border: 1.5px solid var(--primary);
+    color: var(--primary);
+    background-color: #FFFFFF;
+    font-size: 0.86rem;
+    padding: 9px 14px;
+}
+
+.btn-first-access:hover {
+    background-color: var(--primary);
+    color: #FFFFFF;
 }
 
 /* ==========================================================================
@@ -650,6 +710,148 @@ body {
     padding: 24px 0;
 }
 
+/* ---------- Card Histórico de Estudos ---------- */
+.card-history {
+    margin-top: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--border-color);
+}
+
+.history-title {
+    font-size: 1.1rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--text-main);
+}
+
+.history-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.history-total {
+    background-color: #EFF6FF;
+    color: var(--primary);
+    border: 1px solid #BDD4E7;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.btn-clear-history {
+    background: none;
+    border: 1px solid var(--border-color);
+    color: var(--danger);
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.btn-clear-history:hover {
+    background-color: #FEE2E2;
+    border-color: #FCA5A5;
+}
+
+.history-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.history-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius-btn);
+    border: 1px solid var(--border-color);
+    background-color: #FAFCFF;
+    font-size: 0.9rem;
+}
+
+.history-item-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.history-date {
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.history-time {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.history-duration {
+    background-color: var(--accent-peach);
+    color: #7A4000;
+    font-weight: 700;
+    font-size: 0.82rem;
+    padding: 3px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.history-empty {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    padding: 16px 0;
+}
+
+/* Notificação Toast Discreta */
+.app-toast {
+    position: fixed;
+    bottom: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 10px 18px;
+    border-radius: var(--radius-btn);
+    font-size: 0.88rem;
+    font-weight: 600;
+    box-shadow: 0 8px 20px rgba(31, 41, 55, 0.16);
+    z-index: 200;
+    max-width: 90vw;
+    text-align: center;
+}
+
+.app-toast.toast-success {
+    background-color: #DCFCE7;
+    color: #166534;
+    border: 1px solid #86EFAC;
+}
+
+.app-toast.toast-error {
+    background-color: #FEE2E2;
+    color: #991B1B;
+    border: 1px solid #FCA5A5;
+}
+
 /* ==========================================================================
    7. TELA 3 — BLOCO DE ANOTAÇÕES EM CARDS
    ========================================================================== */
@@ -822,7 +1024,7 @@ body {
 
     /* Área principal: padding lateral reduzido */
     .app-main {
-        padding: 12px 16px 110px;
+        padding: 12px 16px 145px;
         justify-content: flex-start;
     }
 
@@ -860,10 +1062,21 @@ body {
         gap: 36px;
     }
 
+    .bottom-nav-backup {
+        grid-column: 1;
+        justify-self: center;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
     .storage-notice {
         grid-column: 1;
         justify-self: center;
         font-size: 0.7rem;
+    }
+
+    .app-toast {
+        bottom: 128px;
     }
 
     /* ---- Tela 1 — Autenticação ---- */
@@ -946,7 +1159,7 @@ body {
 @media (max-width: 480px) {
 
     .app-main {
-        padding: 10px 12px 110px;
+        padding: 10px 12px 150px;
     }
 
     .app-title {
@@ -999,6 +1212,17 @@ body {
 
     .task-text {
         font-size: 0.9rem;
+    }
+
+    /* Histórico compacto no celular */
+    .history-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .history-item {
+        padding: 10px;
+        font-size: 0.84rem;
     }
 
     /* Grade de anotações sempre 1 coluna */
